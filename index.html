@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+	<title></title>
+	<meta name="generator" content="LibreOffice 26.2.2.2 (Linux)"/>
+	<meta name="created" content="00:00:00"/>
+	<meta name="changed" content="00:00:00"/>
+	<style type="text/css">
+		@page { size: 8.5in 11in; margin: 0.79in }
+		p { margin-bottom: 0.1in; line-height: 115%; background: transparent }
+		pre { background: transparent }
+		pre.western { font-family: "Liberation Mono", monospace; font-size: 10pt }
+		pre.cjk { font-family: "Noto Sans Mono CJK SC", monospace; font-size: 10pt }
+		pre.ctl { font-family: "Liberation Mono", monospace; font-size: 10pt }
+	</style>
+</head>
+<body lang="en-US" link="#000080" vlink="#800000" dir="ltr"><pre class="western">import { useState, useRef, useEffect } from &quot;react&quot;;
+
+// ── CONSTANTS ────────────────────────────────────────────────────────────────
+const ROLES = [&quot;Admin&quot;,&quot;Sales&quot;,&quot;Inventory&quot;,&quot;Accounts&quot;];
+const ROLE_TABS = {
+  Admin:[&quot;dashboard&quot;,&quot;enquiries&quot;,&quot;measurements&quot;,&quot;quotations&quot;,&quot;inventory&quot;,&quot;siteInventory&quot;,&quot;fabrication&quot;,&quot;glassOrder&quot;,&quot;installation&quot;,&quot;logistics&quot;,&quot;repairs&quot;,&quot;pending&quot;,&quot;accounting&quot;,&quot;users&quot;],
+  Sales:[&quot;dashboard&quot;,&quot;enquiries&quot;,&quot;quotations&quot;,&quot;pending&quot;],
+  Inventory:[&quot;dashboard&quot;,&quot;inventory&quot;,&quot;siteInventory&quot;,&quot;fabrication&quot;,&quot;glassOrder&quot;,&quot;logistics&quot;],
+  Accounts:[&quot;dashboard&quot;,&quot;accounting&quot;,&quot;quotations&quot;],
+};
+const ALL_TABS = [
+  {id:&quot;dashboard&quot;,label:&quot;Dashboard&quot;,icon:&quot;📊&quot;},
+  {id:&quot;enquiries&quot;,label:&quot;Enquiries&quot;,icon:&quot;📋&quot;},
+  {id:&quot;measurements&quot;,label:&quot;Measurements&quot;,icon:&quot;📐&quot;},
+  {id:&quot;quotations&quot;,label:&quot;Quotations&quot;,icon:&quot;💰&quot;},
+  {id:&quot;inventory&quot;,label:&quot;Master Inventory&quot;,icon:&quot;📦&quot;},
+  {id:&quot;siteInventory&quot;,label:&quot;Site Inventory&quot;,icon:&quot;🏗️📦&quot;},
+  {id:&quot;fabrication&quot;,label:&quot;Fabrication&quot;,icon:&quot;🔧&quot;},
+  {id:&quot;glassOrder&quot;,label:&quot;Glass Order/Cutting&quot;,icon:&quot;🪟&quot;},
+  {id:&quot;installation&quot;,label:&quot;Installation&quot;,icon:&quot;🏗️&quot;},
+  {id:&quot;logistics&quot;,label:&quot;Logistics&quot;,icon:&quot;🚚&quot;},
+  {id:&quot;repairs&quot;,label:&quot;Repairs&quot;,icon:&quot;🔨&quot;},
+  {id:&quot;pending&quot;,label:&quot;Pending Sites&quot;,icon:&quot;⏳&quot;},
+  {id:&quot;accounting&quot;,label:&quot;Accounting&quot;,icon:&quot;🧾&quot;},
+  {id:&quot;users&quot;,label:&quot;Users&quot;,icon:&quot;👥&quot;},
+];
+const GENERIC_TABS = [&quot;installation&quot;,&quot;logistics&quot;,&quot;repairs&quot;,&quot;pending&quot;,&quot;accounting&quot;];
+const SC = {
+  New:&quot;#3b82f6&quot;,&quot;In Progress&quot;:&quot;#f59e0b&quot;,Completed:&quot;#10b981&quot;,Approved:&quot;#10b981&quot;,Rejected:&quot;#ef4444&quot;,
+  Sent:&quot;#8b5cf6&quot;,Draft:&quot;#6b7280&quot;,Scheduled:&quot;#3b82f6&quot;,Dispatched:&quot;#f59e0b&quot;,Delivered:&quot;#10b981&quot;,
+  Pending:&quot;#f59e0b&quot;,Resolved:&quot;#10b981&quot;,&quot;On Hold&quot;:&quot;#ef4444&quot;,Cutting:&quot;#f59e0b&quot;,Assembly:&quot;#8b5cf6&quot;,
+  QC:&quot;#3b82f6&quot;,&quot;Handed Over&quot;:&quot;#10b981&quot;,&quot;Follow Up&quot;:&quot;#f59e0b&quot;,Paid:&quot;#10b981&quot;,Unpaid:&quot;#ef4444&quot;,
+  Partial:&quot;#f59e0b&quot;,&quot;In Transit&quot;:&quot;#f59e0b&quot;,Urgent:&quot;#ef4444&quot;,Normal:&quot;#10b981&quot;,Admin:&quot;#7c3aed&quot;,
+  Sales:&quot;#0891b2&quot;,Inventory:&quot;#059669&quot;,Accounts:&quot;#d97706&quot;,Glass:&quot;#06b6d4&quot;,Aluminium:&quot;#6366f1&quot;,
+  Hardware:&quot;#f59e0b&quot;,Windows:&quot;#10b981&quot;,Sealant:&quot;#8b5cf6&quot;,Other:&quot;#6b7280&quot;,
+  Allocated:&quot;#3b82f6&quot;,Ordered:&quot;#f59e0b&quot;,Received:&quot;#10b981&quot;,Verified:&quot;#10b981&quot;,
+  &quot;Order Placed&quot;:&quot;#3b82f6&quot;,&quot;Glass Received&quot;:&quot;#f59e0b&quot;,&quot;Cutting In Progress&quot;:&quot;#8b5cf6&quot;,&quot;Cutting Done&quot;:&quot;#10b981&quot;,
+};
+const INV_CATS = [&quot;Glass&quot;,&quot;Aluminium&quot;,&quot;Hardware&quot;,&quot;Windows&quot;,&quot;Sealant&quot;,&quot;Other&quot;];
+const GLASS_TYPES = [&quot;5mm Clear Float&quot;,&quot;8mm Toughened&quot;,&quot;10mm Toughened&quot;,&quot;6mm Tinted&quot;,&quot;12mm Toughened&quot;,&quot;Laminated&quot;,&quot;Frosted&quot;];
+const EDGE_TYPES = [&quot;Raw&quot;,&quot;Polished&quot;,&quot;Bevelled&quot;,&quot;Seamed&quot;];
+const CO = {name:&quot;Your Company Name&quot;,address:&quot;Your Address, City&quot;,phone:&quot;98XXXXXXXX&quot;,gstin:&quot;GSTIN Number&quot;};
+
+// ── SEED DATA ────────────────────────────────────────────────────────────────
+const INIT_USERS = [
+  {id:1,name:&quot;Admin User&quot;,username:&quot;admin&quot;,password:&quot;admin123&quot;,role:&quot;Admin&quot;},
+  {id:2,name:&quot;Rahul Sales&quot;,username:&quot;sales&quot;,password:&quot;sales123&quot;,role:&quot;Sales&quot;},
+  {id:3,name:&quot;Inventory Mgr&quot;,username:&quot;inventory&quot;,password:&quot;inv123&quot;,role:&quot;Inventory&quot;},
+  {id:4,name:&quot;Accounts Mgr&quot;,username:&quot;accounts&quot;,password:&quot;acc123&quot;,role:&quot;Accounts&quot;},
+];
+const INIT_DATA = {
+  enquiries:[
+    {ID:&quot;ENQ-001&quot;,Client:&quot;Rajesh Gupta&quot;,Phone:&quot;9876543210&quot;,Project:&quot;Aluminium Windows&quot;,Location:&quot;Kota&quot;,Source:&quot;Reference&quot;,EnquiryTo:&quot;Rahul Sales&quot;,AddressedBy:&quot;Rahul Sales&quot;,Status:&quot;New&quot;,Date:&quot;2025-05-20&quot;},
+    {ID:&quot;ENQ-002&quot;,Client:&quot;Sunita Sharma&quot;,Phone:&quot;9812345678&quot;,Project:&quot;Glass Partition&quot;,Location:&quot;Jaipur&quot;,Source:&quot;Walk-in&quot;,EnquiryTo:&quot;Rahul Sales&quot;,AddressedBy:&quot;Rahul Sales&quot;,Status:&quot;Follow Up&quot;,Date:&quot;2025-05-18&quot;},
+    {ID:&quot;ENQ-003&quot;,Client:&quot;Priya Singh&quot;,Phone:&quot;9900001111&quot;,Project:&quot;Sliding Doors&quot;,Location:&quot;Kota&quot;,Source:&quot;Call&quot;,EnquiryTo:&quot;Admin User&quot;,AddressedBy:&quot;Rahul Sales&quot;,Status:&quot;Follow Up&quot;,Date:&quot;2025-05-22&quot;},
+  ],
+  measurements:[
+    {JobID:&quot;ENQ-001&quot;,SurveyorName:&quot;Manoj&quot;,VisitDate:&quot;2025-05-20&quot;,Area:&quot;320 sqft&quot;,MaterialSpec:&quot;5mm toughened glass&quot;,SiteStage:&quot;Finishing&quot;,Priority:&quot;Urgent&quot;,Notes:&quot;2nd floor access&quot;,Status:&quot;Completed&quot;},
+    {JobID:&quot;ENQ-002&quot;,SurveyorName:&quot;Ramesh&quot;,VisitDate:&quot;2025-05-19&quot;,Area:&quot;180 sqft&quot;,MaterialSpec:&quot;8mm toughened glass&quot;,SiteStage:&quot;Ready&quot;,Priority:&quot;Normal&quot;,Notes:&quot;&quot;,Status:&quot;In Progress&quot;},
+  ],
+  quotations:[
+    {QuoteID:&quot;QT-001&quot;,JobID:&quot;ENQ-001&quot;,Client:&quot;Rajesh Gupta&quot;,Amount:&quot;48000&quot;,Date:&quot;2025-05-23&quot;,Status:&quot;Sent&quot;,QuoteMadeBy:&quot;Rahul Sales&quot;,Phone:&quot;9876543210&quot;,items:[{name:&quot;Toughened Glass 5mm&quot;,desc:&quot;Clear panels&quot;,qty:&quot;320&quot;,unit:&quot;sqft&quot;,rate:&quot;95&quot;,amt:&quot;30400&quot;},{name:&quot;Aluminium Section&quot;,desc:&quot;Powder coated&quot;,qty:&quot;45&quot;,unit:&quot;kg&quot;,rate:&quot;185&quot;,amt:&quot;8325&quot;},{name:&quot;Installation&quot;,desc:&quot;Labour&quot;,qty:&quot;1&quot;,unit:&quot;job&quot;,rate:&quot;9275&quot;,amt:&quot;9275&quot;}],extraCols:[],notes:&quot;GST extra&quot;,attachedFile:null,attachedName:&quot;&quot;},
+    {QuoteID:&quot;QT-002&quot;,JobID:&quot;ENQ-002&quot;,Client:&quot;Sunita Sharma&quot;,Amount:&quot;72000&quot;,Date:&quot;2025-05-21&quot;,Status:&quot;Approved&quot;,QuoteMadeBy:&quot;Admin User&quot;,Phone:&quot;9812345678&quot;,items:[],extraCols:[],notes:&quot;&quot;,attachedFile:null,attachedName:&quot;&quot;},
+  ],
+  inventory:[
+    {ItemCode:&quot;GL-001&quot;,ItemName:&quot;5mm Clear Float Glass&quot;,Category:&quot;Glass&quot;,Unit:&quot;sqft&quot;,Stock:1200,MinStock:300,Rate:&quot;42&quot;,Supplier:&quot;Asahi India&quot;},
+    {ItemCode:&quot;GL-002&quot;,ItemName:&quot;8mm Toughened Glass&quot;,Category:&quot;Glass&quot;,Unit:&quot;sqft&quot;,Stock:320,MinStock:100,Rate:&quot;95&quot;,Supplier:&quot;Saint Gobain&quot;},
+    {ItemCode:&quot;AL-001&quot;,ItemName:&quot;Aluminium Section 6063 T5&quot;,Category:&quot;Aluminium&quot;,Unit:&quot;kg&quot;,Stock:450,MinStock:100,Rate:&quot;185&quot;,Supplier:&quot;Hindalco&quot;},
+    {ItemCode:&quot;HW-001&quot;,ItemName:&quot;UPVC Roller Set&quot;,Category:&quot;Hardware&quot;,Unit:&quot;pcs&quot;,Stock:85,MinStock:20,Rate:&quot;220&quot;,Supplier:&quot;Local&quot;},
+    {ItemCode:&quot;HW-002&quot;,ItemName:&quot;Handle Lock Set&quot;,Category:&quot;Hardware&quot;,Unit:&quot;pcs&quot;,Stock:12,MinStock:25,Rate:&quot;380&quot;,Supplier:&quot;Godrej&quot;},
+  ],
+  siteInventory:[
+    {SiteID:&quot;SITE-001&quot;,JobID:&quot;ENQ-002&quot;,Client:&quot;Sunita Sharma&quot;,ItemName:&quot;8mm Toughened Glass&quot;,Category:&quot;Glass&quot;,Qty:&quot;180&quot;,Unit:&quot;sqft&quot;,Rate:&quot;95&quot;,Total:&quot;17100&quot;,Source:&quot;From Quote&quot;,Status:&quot;Allocated&quot;},
+  ],
+  fabrication:[
+    {JobID:&quot;ENQ-002&quot;,Client:&quot;Sunita Sharma&quot;,Project:&quot;Glass Partition&quot;,Stage:&quot;Assembly&quot;,AssignedTo:&quot;Ramesh&quot;,StartDate:&quot;2025-05-24&quot;,VerifiedBy:&quot;&quot;,VerifiedDate:&quot;&quot;,Status:&quot;In Progress&quot;},
+  ],
+  glassOrders:[
+    {OrderID:&quot;GO-001&quot;,JobID:&quot;ENQ-001&quot;,Client:&quot;Rajesh Gupta&quot;,GlassType:&quot;5mm Clear Float&quot;,Thickness:&quot;5mm&quot;,Supplier:&quot;Asahi India&quot;,OrderDate:&quot;2025-05-22&quot;,AssignedTo:&quot;Ramesh&quot;,Status:&quot;Cutting In Progress&quot;,VerifiedBy:&quot;&quot;,VerifiedDate:&quot;&quot;,cuttingList:[{width:&quot;900&quot;,height:&quot;1200&quot;,qty:&quot;4&quot;,type:&quot;5mm Clear Float&quot;,edge:&quot;Polished&quot;},{width:&quot;600&quot;,height:&quot;900&quot;,qty:&quot;6&quot;,type:&quot;5mm Clear Float&quot;,edge:&quot;Raw&quot;}],attachedFile:null,attachedName:&quot;&quot;},
+  ],
+  installation:[
+    {JobID:&quot;ENQ-001&quot;,Client:&quot;Rajesh Gupta&quot;,Location:&quot;Kota&quot;,Team:&quot;Team A&quot;,InstallationBy:&quot;Manoj Kumar&quot;,ScheduledDate:&quot;2025-05-28&quot;,Status:&quot;Scheduled&quot;},
+  ],
+  logistics:[
+    {DispatchID:&quot;LOG-001&quot;,JobID:&quot;ENQ-002&quot;,Material:&quot;Glass Panels x 12&quot;,Driver:&quot;Suresh&quot;,Vehicle:&quot;RJ14-AB-1234&quot;,DispatchDate:&quot;2025-05-24&quot;,Status:&quot;Dispatched&quot;},
+  ],
+  repairs:[
+    {RepairID:&quot;REP-001&quot;,Client:&quot;Vikram Joshi&quot;,Phone:&quot;9900112233&quot;,Issue:&quot;Sliding door not closing&quot;,AssignedTo:&quot;Manoj&quot;,Date:&quot;2025-05-21&quot;,Status:&quot;Pending&quot;},
+    {RepairID:&quot;REP-002&quot;,Client:&quot;Anil Mehta&quot;,Phone:&quot;9811223344&quot;,Issue:&quot;Glass seal broken&quot;,AssignedTo:&quot;Ramesh&quot;,Date:&quot;2025-05-22&quot;,Status:&quot;Pending&quot;},
+  ],
+  pending:[
+    {JobID:&quot;ENQ-003&quot;,Client:&quot;Priya Singh&quot;,Project:&quot;Sliding Doors&quot;,Reason:&quot;Material not available&quot;,FollowUpDate:&quot;2025-05-30&quot;,Status:&quot;On Hold&quot;},
+  ],
+  accounting:[
+    {InvoiceID:&quot;INV-001&quot;,Client:&quot;Sunita Sharma&quot;,JobID:&quot;ENQ-002&quot;,Amount:&quot;72000&quot;,Paid:&quot;36000&quot;,Balance:&quot;36000&quot;,Date:&quot;2025-05-22&quot;,Payment:&quot;Partial&quot;},
+    {InvoiceID:&quot;INV-002&quot;,Client:&quot;Vikram Joshi&quot;,JobID:&quot;REF-010&quot;,Amount:&quot;28500&quot;,Paid:&quot;28500&quot;,Balance:&quot;0&quot;,Date:&quot;2025-05-15&quot;,Payment:&quot;Paid&quot;},
+  ],
+};
+const EMPTY = {
+  enquiries:{ID:&quot;&quot;,Client:&quot;&quot;,Phone:&quot;&quot;,Project:&quot;Aluminium Windows&quot;,Location:&quot;&quot;,Source:&quot;Reference&quot;,EnquiryTo:&quot;&quot;,AddressedBy:&quot;&quot;,Status:&quot;New&quot;,Date:&quot;&quot;},
+  measurements:{JobID:&quot;&quot;,SurveyorName:&quot;&quot;,VisitDate:&quot;&quot;,Area:&quot;&quot;,MaterialSpec:&quot;&quot;,SiteStage:&quot;Finishing&quot;,Priority:&quot;Normal&quot;,Notes:&quot;&quot;,Status:&quot;Scheduled&quot;},
+  fabrication:{JobID:&quot;&quot;,Client:&quot;&quot;,Project:&quot;&quot;,Stage:&quot;Cutting&quot;,AssignedTo:&quot;&quot;,StartDate:&quot;&quot;,VerifiedBy:&quot;&quot;,VerifiedDate:&quot;&quot;,Status:&quot;In Progress&quot;},
+  installation:{JobID:&quot;&quot;,Client:&quot;&quot;,Location:&quot;&quot;,Team:&quot;&quot;,InstallationBy:&quot;&quot;,ScheduledDate:&quot;&quot;,Status:&quot;Scheduled&quot;},
+  logistics:{DispatchID:&quot;&quot;,JobID:&quot;&quot;,Material:&quot;&quot;,Driver:&quot;&quot;,Vehicle:&quot;&quot;,DispatchDate:&quot;&quot;,Status:&quot;Dispatched&quot;},
+  repairs:{RepairID:&quot;&quot;,Client:&quot;&quot;,Phone:&quot;&quot;,Issue:&quot;&quot;,AssignedTo:&quot;&quot;,Date:&quot;&quot;,Status:&quot;Pending&quot;},
+  pending:{JobID:&quot;&quot;,Client:&quot;&quot;,Project:&quot;&quot;,Reason:&quot;&quot;,FollowUpDate:&quot;&quot;,Status:&quot;On Hold&quot;},
+  accounting:{InvoiceID:&quot;&quot;,Client:&quot;&quot;,JobID:&quot;&quot;,Amount:&quot;&quot;,Paid:&quot;&quot;,Balance:&quot;&quot;,Date:&quot;&quot;,Payment:&quot;Unpaid&quot;},
+  inventory:{ItemCode:&quot;&quot;,ItemName:&quot;&quot;,Category:&quot;Glass&quot;,Unit:&quot;sqft&quot;,Stock:&quot;&quot;,MinStock:&quot;&quot;,Rate:&quot;&quot;,Supplier:&quot;&quot;},
+  siteInventory:{SiteID:&quot;&quot;,JobID:&quot;&quot;,Client:&quot;&quot;,ItemName:&quot;&quot;,Category:&quot;Glass&quot;,Qty:&quot;&quot;,Unit:&quot;sqft&quot;,Rate:&quot;&quot;,Total:&quot;&quot;,Source:&quot;Manual&quot;,Status:&quot;Allocated&quot;},
+};
+const FCFG = {
+  enquiries:[{k:&quot;ID&quot;,l:&quot;Enquiry ID&quot;},{k:&quot;Client&quot;,l:&quot;Client Name&quot;},{k:&quot;Phone&quot;,l:&quot;Phone&quot;},{k:&quot;Project&quot;,l:&quot;Project Type&quot;,o:[&quot;Aluminium Windows&quot;,&quot;Glass Partition&quot;,&quot;Sliding Doors&quot;,&quot;Curtain Wall&quot;,&quot;ACP Cladding&quot;,&quot;Other&quot;]},{k:&quot;Location&quot;,l:&quot;Site Location&quot;},{k:&quot;Source&quot;,l:&quot;Source&quot;,o:[&quot;Reference&quot;,&quot;Walk-in&quot;,&quot;Call&quot;,&quot;Online&quot;,&quot;Other&quot;]},{k:&quot;EnquiryTo&quot;,l:&quot;Enquiry To&quot;},{k:&quot;AddressedBy&quot;,l:&quot;Addressed By&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;New&quot;,&quot;In Progress&quot;,&quot;Follow Up&quot;,&quot;Completed&quot;]},{k:&quot;Date&quot;,l:&quot;Date&quot;,t:&quot;date&quot;}],
+  measurements:[{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;SurveyorName&quot;,l:&quot;Surveyor&quot;},{k:&quot;VisitDate&quot;,l:&quot;Visit Date&quot;,t:&quot;date&quot;},{k:&quot;Area&quot;,l:&quot;Area&quot;},{k:&quot;MaterialSpec&quot;,l:&quot;Material Spec&quot;},{k:&quot;SiteStage&quot;,l:&quot;Site Stage&quot;,o:[&quot;Foundation&quot;,&quot;Structure&quot;,&quot;Plaster&quot;,&quot;Finishing&quot;,&quot;Ready&quot;]},{k:&quot;Priority&quot;,l:&quot;Priority&quot;,o:[&quot;Normal&quot;,&quot;Urgent&quot;]},{k:&quot;Notes&quot;,l:&quot;Notes&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;Scheduled&quot;,&quot;In Progress&quot;,&quot;Completed&quot;]}],
+  fabrication:[{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;Project&quot;,l:&quot;Project&quot;},{k:&quot;Stage&quot;,l:&quot;Stage&quot;,o:[&quot;Cutting&quot;,&quot;Assembly&quot;,&quot;QC&quot;,&quot;Completed&quot;]},{k:&quot;AssignedTo&quot;,l:&quot;Assigned To&quot;},{k:&quot;StartDate&quot;,l:&quot;Start Date&quot;,t:&quot;date&quot;},{k:&quot;VerifiedBy&quot;,l:&quot;Verified By&quot;},{k:&quot;VerifiedDate&quot;,l:&quot;Verification Date&quot;,t:&quot;date&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;In Progress&quot;,&quot;Completed&quot;,&quot;On Hold&quot;]}],
+  installation:[{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;Location&quot;,l:&quot;Location&quot;},{k:&quot;Team&quot;,l:&quot;Team&quot;},{k:&quot;InstallationBy&quot;,l:&quot;Installation By&quot;},{k:&quot;ScheduledDate&quot;,l:&quot;Scheduled Date&quot;,t:&quot;date&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;Scheduled&quot;,&quot;In Progress&quot;,&quot;Completed&quot;,&quot;Handed Over&quot;]}],
+  logistics:[{k:&quot;DispatchID&quot;,l:&quot;Dispatch ID&quot;},{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Material&quot;,l:&quot;Material&quot;},{k:&quot;Driver&quot;,l:&quot;Driver&quot;},{k:&quot;Vehicle&quot;,l:&quot;Vehicle No.&quot;},{k:&quot;DispatchDate&quot;,l:&quot;Dispatch Date&quot;,t:&quot;date&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;Dispatched&quot;,&quot;In Transit&quot;,&quot;Delivered&quot;]}],
+  repairs:[{k:&quot;RepairID&quot;,l:&quot;Repair ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;Phone&quot;,l:&quot;Phone&quot;},{k:&quot;Issue&quot;,l:&quot;Issue&quot;},{k:&quot;AssignedTo&quot;,l:&quot;Assigned To&quot;},{k:&quot;Date&quot;,l:&quot;Date&quot;,t:&quot;date&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;Pending&quot;,&quot;In Progress&quot;,&quot;Resolved&quot;]}],
+  pending:[{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;Project&quot;,l:&quot;Project&quot;},{k:&quot;Reason&quot;,l:&quot;Reason&quot;},{k:&quot;FollowUpDate&quot;,l:&quot;Follow Up Date&quot;,t:&quot;date&quot;},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;On Hold&quot;,&quot;Follow Up&quot;,&quot;Resolved&quot;]}],
+  accounting:[{k:&quot;InvoiceID&quot;,l:&quot;Invoice ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Amount&quot;,l:&quot;Total (₹)&quot;},{k:&quot;Paid&quot;,l:&quot;Paid (₹)&quot;},{k:&quot;Balance&quot;,l:&quot;Balance (₹)&quot;},{k:&quot;Date&quot;,l:&quot;Date&quot;,t:&quot;date&quot;},{k:&quot;Payment&quot;,l:&quot;Payment Status&quot;,o:[&quot;Unpaid&quot;,&quot;Partial&quot;,&quot;Paid&quot;]}],
+  inventory:[{k:&quot;ItemCode&quot;,l:&quot;Item Code&quot;},{k:&quot;ItemName&quot;,l:&quot;Item Name&quot;},{k:&quot;Category&quot;,l:&quot;Category&quot;,o:INV_CATS},{k:&quot;Unit&quot;,l:&quot;Unit&quot;,o:[&quot;sqft&quot;,&quot;kg&quot;,&quot;pcs&quot;,&quot;rmt&quot;,&quot;ltr&quot;,&quot;set&quot;]},{k:&quot;Stock&quot;,l:&quot;Current Stock&quot;,t:&quot;number&quot;},{k:&quot;MinStock&quot;,l:&quot;Min Stock&quot;,t:&quot;number&quot;},{k:&quot;Rate&quot;,l:&quot;Rate (₹)&quot;},{k:&quot;Supplier&quot;,l:&quot;Supplier&quot;}],
+  siteInventory:[{k:&quot;SiteID&quot;,l:&quot;Site ID&quot;},{k:&quot;JobID&quot;,l:&quot;Job ID&quot;},{k:&quot;Client&quot;,l:&quot;Client&quot;},{k:&quot;ItemName&quot;,l:&quot;Item Name&quot;},{k:&quot;Category&quot;,l:&quot;Category&quot;,o:INV_CATS},{k:&quot;Qty&quot;,l:&quot;Qty&quot;},{k:&quot;Unit&quot;,l:&quot;Unit&quot;,o:[&quot;sqft&quot;,&quot;kg&quot;,&quot;pcs&quot;,&quot;rmt&quot;,&quot;ltr&quot;,&quot;set&quot;]},{k:&quot;Rate&quot;,l:&quot;Rate (₹)&quot;},{k:&quot;Total&quot;,l:&quot;Total (₹)&quot;},{k:&quot;Source&quot;,l:&quot;Source&quot;,o:[&quot;Manual&quot;,&quot;From Quote&quot;,&quot;From Master Inventory&quot;]},{k:&quot;Status&quot;,l:&quot;Status&quot;,o:[&quot;Allocated&quot;,&quot;Ordered&quot;,&quot;Received&quot;]}],
+};
+const TCOLS = {
+  enquiries:[&quot;ID&quot;,&quot;Client&quot;,&quot;Phone&quot;,&quot;Project&quot;,&quot;Location&quot;,&quot;EnquiryTo&quot;,&quot;AddressedBy&quot;,&quot;Status&quot;,&quot;Date&quot;],
+  measurements:[&quot;JobID&quot;,&quot;SurveyorName&quot;,&quot;VisitDate&quot;,&quot;Area&quot;,&quot;SiteStage&quot;,&quot;Priority&quot;,&quot;Status&quot;],
+  fabrication:[&quot;JobID&quot;,&quot;Client&quot;,&quot;Project&quot;,&quot;Stage&quot;,&quot;AssignedTo&quot;,&quot;StartDate&quot;,&quot;VerifiedBy&quot;,&quot;Status&quot;],
+  installation:[&quot;JobID&quot;,&quot;Client&quot;,&quot;Location&quot;,&quot;Team&quot;,&quot;InstallationBy&quot;,&quot;ScheduledDate&quot;,&quot;Status&quot;],
+  logistics:[&quot;DispatchID&quot;,&quot;JobID&quot;,&quot;Material&quot;,&quot;Driver&quot;,&quot;Vehicle&quot;,&quot;Status&quot;],
+  repairs:[&quot;RepairID&quot;,&quot;Client&quot;,&quot;Phone&quot;,&quot;Issue&quot;,&quot;AssignedTo&quot;,&quot;Date&quot;,&quot;Status&quot;],
+  pending:[&quot;JobID&quot;,&quot;Client&quot;,&quot;Project&quot;,&quot;Reason&quot;,&quot;FollowUpDate&quot;,&quot;Status&quot;],
+  accounting:[&quot;InvoiceID&quot;,&quot;Client&quot;,&quot;Amount&quot;,&quot;Paid&quot;,&quot;Balance&quot;,&quot;Date&quot;,&quot;Payment&quot;],
+  inventory:[&quot;ItemCode&quot;,&quot;ItemName&quot;,&quot;Category&quot;,&quot;Unit&quot;,&quot;Stock&quot;,&quot;MinStock&quot;,&quot;Rate&quot;,&quot;Supplier&quot;],
+  siteInventory:[&quot;SiteID&quot;,&quot;JobID&quot;,&quot;Client&quot;,&quot;ItemName&quot;,&quot;Category&quot;,&quot;Qty&quot;,&quot;Unit&quot;,&quot;Total&quot;,&quot;Status&quot;],
+};
+const QTMPLS = {
+  &quot;Aluminium Windows&quot;:[{name:&quot;Aluminium Section&quot;,desc:&quot;6063 T5 powder coated&quot;,qty:&quot;&quot;,unit:&quot;kg&quot;,rate:&quot;185&quot;,amt:&quot;&quot;},{name:&quot;5mm Clear Float Glass&quot;,desc:&quot;Clear float glass&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;42&quot;,amt:&quot;&quot;},{name:&quot;UPVC Roller Set&quot;,desc:&quot;Heavy duty rollers&quot;,qty:&quot;&quot;,unit:&quot;pcs&quot;,rate:&quot;220&quot;,amt:&quot;&quot;},{name:&quot;Handle Lock Set&quot;,desc:&quot;Aluminium handle with lock&quot;,qty:&quot;&quot;,unit:&quot;pcs&quot;,rate:&quot;380&quot;,amt:&quot;&quot;},{name:&quot;Installation Labour&quot;,desc:&quot;Complete fitting&quot;,qty:&quot;&quot;,unit:&quot;job&quot;,rate:&quot;&quot;,amt:&quot;&quot;}],
+  &quot;Glass Partition&quot;:[{name:&quot;8mm Toughened Glass&quot;,desc:&quot;Clear toughened panels&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;95&quot;,amt:&quot;&quot;},{name:&quot;SS Spider Fittings&quot;,desc:&quot;Stainless steel fittings&quot;,qty:&quot;&quot;,unit:&quot;pcs&quot;,rate:&quot;450&quot;,amt:&quot;&quot;},{name:&quot;Aluminium Frame&quot;,desc:&quot;Anodised frame&quot;,qty:&quot;&quot;,unit:&quot;kg&quot;,rate:&quot;185&quot;,amt:&quot;&quot;},{name:&quot;Silicone Sealant&quot;,desc:&quot;Structural weatherproof&quot;,qty:&quot;&quot;,unit:&quot;tube&quot;,rate:&quot;320&quot;,amt:&quot;&quot;},{name:&quot;Installation Labour&quot;,desc:&quot;Complete fitting&quot;,qty:&quot;&quot;,unit:&quot;job&quot;,rate:&quot;&quot;,amt:&quot;&quot;}],
+  &quot;Sliding Doors&quot;:[{name:&quot;10mm Toughened Glass&quot;,desc:&quot;Safety toughened glass&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;130&quot;,amt:&quot;&quot;},{name:&quot;Aluminium Track&quot;,desc:&quot;Top and bottom track&quot;,qty:&quot;&quot;,unit:&quot;rmt&quot;,rate:&quot;280&quot;,amt:&quot;&quot;},{name:&quot;Heavy Duty Roller&quot;,desc:&quot;Ball bearing rollers&quot;,qty:&quot;&quot;,unit:&quot;pcs&quot;,rate:&quot;650&quot;,amt:&quot;&quot;},{name:&quot;Handle &amp; Lock&quot;,desc:&quot;Flush handle with lock&quot;,qty:&quot;&quot;,unit:&quot;pcs&quot;,rate:&quot;550&quot;,amt:&quot;&quot;},{name:&quot;Installation Labour&quot;,desc:&quot;Complete fitting&quot;,qty:&quot;&quot;,unit:&quot;job&quot;,rate:&quot;&quot;,amt:&quot;&quot;}],
+  &quot;Custom&quot;:[{name:&quot;&quot;,desc:&quot;&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;&quot;,amt:&quot;&quot;}],
+};
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+const fmt = n =&gt; isNaN(Number(n)) ? n : Number(n).toLocaleString(&quot;en-IN&quot;);
+const daysDiff = d =&gt; d ? Math.floor((new Date()-new Date(d))/864e5) : 0;
+const exportCSV = (cols,rows,name) =&gt; {
+  const h = cols.join(&quot;,&quot;);
+  const b = rows.map(r=&gt;cols.map(c=&gt;`&quot;${(r[c]||&quot;&quot;).toString().replace(/&quot;/g,'&quot;&quot;')}&quot;`).join(&quot;,&quot;)).join(&quot;\n&quot;);
+  const a = document.createElement(&quot;a&quot;);
+  a.href = URL.createObjectURL(new Blob([h+&quot;\n&quot;+b],{type:&quot;text/csv&quot;}));
+  a.download = name+&quot;.csv&quot;; a.click();
+};
+
+// ── BASE COMPONENTS ──────────────────────────────────────────────────────────
+function Badge({s}) {
+  const c = SC[s]||&quot;#6b7280&quot;;
+  return (
+    &lt;span style={{background:c+&quot;22&quot;,color:c,border:`1px solid ${c}44`,borderRadius:20,padding:&quot;2px 10px&quot;,fontSize:11,fontWeight:600,whiteSpace:&quot;nowrap&quot;}}&gt;
+      {s}
+    &lt;/span&gt;
+  );
+}
+function Btn({onClick,children,color=&quot;#3b82f6&quot;,outline,small,disabled,style:sx={}}) {
+  return (
+    &lt;button disabled={disabled} onClick={onClick} style={{background:outline?&quot;transparent&quot;:color,color:outline?color:&quot;#fff&quot;,border:`1px solid ${color}`,borderRadius:8,padding:small?&quot;4px 10px&quot;:&quot;8px 16px&quot;,fontSize:small?11:13,cursor:disabled?&quot;not-allowed&quot;:&quot;pointer&quot;,fontWeight:500,opacity:disabled?0.5:1,whiteSpace:&quot;nowrap&quot;,...sx}}&gt;
+      {children}
+    &lt;/button&gt;
+  );
+}
+function Card({children,style:sx={}}) {
+  return &lt;div style={{background:&quot;#fff&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:12,padding:&quot;1rem 1.25rem&quot;,...sx}}&gt;{children}&lt;/div&gt;;
+}
+function Inp({label,value,onChange,type=&quot;text&quot;,options,placeholder=&quot;&quot;}) {
+  return (
+    &lt;div style={{marginBottom:10}}&gt;
+      {label &amp;&amp; &lt;label style={{fontSize:12,fontWeight:600,color:&quot;#6b7280&quot;,display:&quot;block&quot;,marginBottom:3}}&gt;{label}&lt;/label&gt;}
+      {options
+        ? &lt;select value={value} onChange={e=&gt;onChange(e.target.value)} style={{width:&quot;100%&quot;,padding:&quot;7px 10px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+            {options.map(o=&gt;&lt;option key={o}&gt;{o}&lt;/option&gt;)}
+          &lt;/select&gt;
+        : &lt;input type={type} value={value} onChange={e=&gt;onChange(e.target.value)} placeholder={placeholder} style={{width:&quot;100%&quot;,padding:&quot;7px 10px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,boxSizing:&quot;border-box&quot;}}/&gt;
+      }
+    &lt;/div&gt;
+  );
+}
+const TH = ({children}) =&gt; &lt;th style={{padding:&quot;10px 12px&quot;,textAlign:&quot;left&quot;,fontWeight:600,color:&quot;#6b7280&quot;,borderBottom:&quot;1px solid #e5e7eb&quot;,whiteSpace:&quot;nowrap&quot;}}&gt;{children}&lt;/th&gt;;
+const TD = ({children,style:sx={}}) =&gt; &lt;td style={{padding:&quot;10px 12px&quot;,color:&quot;#1f2937&quot;,...sx}}&gt;{children}&lt;/td&gt;;
+
+// ── GENERIC MODAL ────────────────────────────────────────────────────────────
+function GenericModal({section,editIdx,form,setForm,onSave,onClose}) {
+  return (
+    &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1000,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,padding:&quot;1rem&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:460,maxWidth:&quot;95vw&quot;,maxHeight:&quot;85vh&quot;,overflowY:&quot;auto&quot;}}&gt;
+        &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+          &lt;h3 style={{margin:0,fontSize:16,fontWeight:700}}&gt;{editIdx!==null?&quot;Edit&quot;:&quot;Add&quot;} Record&lt;/h3&gt;
+          &lt;button onClick={onClose} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:20,cursor:&quot;pointer&quot;,color:&quot;#6b7280&quot;}}&gt;✕&lt;/button&gt;
+        &lt;/div&gt;
+        {(FCFG[section]||[]).map(f =&gt; (
+          &lt;Inp key={f.k} label={f.l} type={f.t||&quot;text&quot;} value={form[f.k]||&quot;&quot;} onChange={v=&gt;setForm(p=&gt;({...p,[f.k]:v}))} options={f.o}/&gt;
+        ))}
+        &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;
+          &lt;Btn onClick={onSave}&gt;Save&lt;/Btn&gt;
+          &lt;Btn color=&quot;#6b7280&quot; outline onClick={onClose}&gt;Cancel&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── VERIFY MODAL ─────────────────────────────────────────────────────────────
+function VerifyModal({label,onConfirm,onClose}) {
+  const [name,setName] = useState(&quot;&quot;);
+  const [date,setDate] = useState(new Date().toISOString().split(&quot;T&quot;)[0]);
+  return (
+    &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1100,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,padding:&quot;1rem&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:380}}&gt;
+        &lt;h3 style={{margin:&quot;0 0 1rem&quot;,fontWeight:700,fontSize:16}}&gt;✔ Verify — {label}&lt;/h3&gt;
+        &lt;Inp label=&quot;Verified By (Your Name)&quot; value={name} onChange={setName} placeholder=&quot;Enter your name&quot;/&gt;
+        &lt;Inp label=&quot;Verification Date&quot; value={date} onChange={setDate} type=&quot;date&quot;/&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;
+          &lt;Btn onClick={()=&gt;onConfirm(name,date)} disabled={!name} color=&quot;#10b981&quot;&gt;✔ Confirm&lt;/Btn&gt;
+          &lt;Btn color=&quot;#6b7280&quot; outline onClick={onClose}&gt;Cancel&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── LOGIN ─────────────────────────────────────────────────────────────────────
+function Login({users,onLogin}) {
+  const [u,setU] = useState(&quot;&quot;); const [p,setP] = useState(&quot;&quot;); const [err,setErr] = useState(&quot;&quot;);
+  return (
+    &lt;div style={{minHeight:&quot;100vh&quot;,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,background:&quot;#f1f5f9&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:16,padding:&quot;2.5rem 2rem&quot;,width:360,boxShadow:&quot;0 4px 24px #0001&quot;}}&gt;
+        &lt;div style={{textAlign:&quot;center&quot;,marginBottom:&quot;1.5rem&quot;}}&gt;
+          &lt;div style={{fontSize:40}}&gt;🪟&lt;/div&gt;
+          &lt;h2 style={{margin:&quot;8px 0 4px&quot;,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;FenestrationOS&lt;/h2&gt;
+          &lt;p style={{color:&quot;#64748b&quot;,fontSize:13,margin:0}}&gt;Business Operations Platform&lt;/p&gt;
+        &lt;/div&gt;
+        &lt;Inp label=&quot;Username&quot; value={u} onChange={setU} placeholder=&quot;Enter username&quot;/&gt;
+        &lt;Inp label=&quot;Password&quot; value={p} onChange={setP} type=&quot;password&quot; placeholder=&quot;Enter password&quot;/&gt;
+        {err &amp;&amp; &lt;div style={{color:&quot;#ef4444&quot;,fontSize:13,marginBottom:8}}&gt;{err}&lt;/div&gt;}
+        &lt;Btn onClick={()=&gt;{const usr=users.find(x=&gt;x.username===u&amp;&amp;x.password===p);usr?onLogin(usr):setErr(&quot;Invalid credentials&quot;);}}&gt;Login →&lt;/Btn&gt;
+        &lt;div style={{marginTop:&quot;1rem&quot;,background:&quot;#f8fafc&quot;,borderRadius:8,padding:&quot;10px 12px&quot;,fontSize:12,color:&quot;#64748b&quot;}}&gt;
+          admin/admin123 · sales/sales123 · inventory/inv123 · accounts/acc123
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── QUOTE BUILDER ────────────────────────────────────────────────────────────
+function QuoteBuilder({quote,onSave,onClose,currentUser}) {
+  const [mode,setMode] = useState(quote?.attachedFile?&quot;upload&quot;:&quot;build&quot;);
+  const [sheetMode,setSheetMode] = useState(&quot;structured&quot;);
+  const [qid,setQid] = useState(quote?.QuoteID||&quot;&quot;);
+  const [jobid,setJobid] = useState(quote?.JobID||&quot;&quot;);
+  const [client,setClient] = useState(quote?.Client||&quot;&quot;);
+  const [phone,setPhone] = useState(quote?.Phone||&quot;&quot;);
+  const [date,setDate] = useState(quote?.Date||new Date().toISOString().split(&quot;T&quot;)[0]);
+  const [status,setStatus] = useState(quote?.Status||&quot;Draft&quot;);
+  const [madeBy,setMadeBy] = useState(quote?.QuoteMadeBy||currentUser?.name||&quot;&quot;);
+  const [tmpl,setTmpl] = useState(&quot;Custom&quot;);
+  const [items,setItems] = useState(quote?.items?.length ? quote.items.map(i=&gt;({...i})) : [{name:&quot;&quot;,desc:&quot;&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;&quot;,amt:&quot;&quot;}]);
+  const [extraCols,setExtraCols] = useState(quote?.extraCols||[]);
+  const [notes,setNotes] = useState(quote?.notes||&quot;&quot;);
+  const [attachedFile,setAttachedFile] = useState(quote?.attachedFile||null);
+  const [attachedName,setAttachedName] = useState(quote?.attachedName||&quot;&quot;);
+  const [newColName,setNewColName] = useState(&quot;&quot;);
+  const [grid,setGrid] = useState(quote?.grid||[[&quot;Item Name&quot;,&quot;Description&quot;,&quot;Qty&quot;,&quot;Unit&quot;,&quot;Rate (₹)&quot;,&quot;Amount (₹)&quot;],...Array(6).fill(null).map(()=&gt;Array(6).fill(&quot;&quot;))]);
+  const fileRef = useRef();
+
+  const applyTmpl = t =&gt; { setTmpl(t); if(QTMPLS[t]) setItems(QTMPLS[t].map(i=&gt;({...i}))); };
+  const updItem = (i,k,v) =&gt; setItems(p=&gt;p.map((it,idx)=&gt;{
+    if(idx!==i) return it;
+    const u = {...it,[k]:v};
+    if(k===&quot;qty&quot;||k===&quot;rate&quot;) u.amt = ((Number(k===&quot;qty&quot;?v:u.qty)||0)*(Number(k===&quot;rate&quot;?v:u.rate)||0)).toFixed(0);
+    return u;
+  }));
+  const addItem = () =&gt; setItems(p=&gt;[...p,{name:&quot;&quot;,desc:&quot;&quot;,qty:&quot;&quot;,unit:&quot;sqft&quot;,rate:&quot;&quot;,amt:&quot;&quot;,...Object.fromEntries(extraCols.map(c=&gt;[c,&quot;&quot;]))}]);
+  const delItem = i =&gt; setItems(p=&gt;p.filter((_,idx)=&gt;idx!==i));
+  const addCol = () =&gt; { if(!newColName.trim()) return; setExtraCols(p=&gt;[...p,newColName.trim()]); setItems(p=&gt;p.map(it=&gt;({...it,[newColName.trim()]:&quot;&quot;}))); setNewColName(&quot;&quot;); };
+  const delCol = c =&gt; { setExtraCols(p=&gt;p.filter(x=&gt;x!==c)); setItems(p=&gt;p.map(it=&gt;{const u={...it};delete u[c];return u;})); };
+  const total = items.reduce((s,i)=&gt;s+(Number(i.amt)||0),0);
+  const updGrid = (r,c,v) =&gt; setGrid(p=&gt;p.map((row,ri)=&gt;ri===r?row.map((cell,ci)=&gt;ci===c?v:cell):row));
+  const addGridRow = () =&gt; setGrid(p=&gt;[...p,Array(p[0].length).fill(&quot;&quot;)]);
+  const addGridCol = () =&gt; setGrid(p=&gt;p.map(row=&gt;[...row,&quot;&quot;]));
+  const delGridRow = r =&gt; setGrid(p=&gt;p.filter((_,ri)=&gt;ri!==r&amp;&amp;ri!==0));
+  const delGridCol = c =&gt; setGrid(p=&gt;p.map(row=&gt;row.filter((_,ci)=&gt;ci!==c)));
+  const handleFile = e =&gt; { const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=ev=&gt;{setAttachedFile(ev.target.result);setAttachedName(f.name);}; r.readAsDataURL(f); };
+  const save = () =&gt; onSave({QuoteID:qid,JobID:jobid,Client:client,Phone:phone,Amount:mode===&quot;build&quot;?total.toFixed(0):quote?.Amount||&quot;&quot;,Date:date,Status:status,QuoteMadeBy:madeBy,items,extraCols,notes,grid,attachedFile,attachedName});
+  const printQuote = () =&gt; {
+    const win = window.open(&quot;&quot;,&quot;_blank&quot;);
+    const rows = items.map(it=&gt;`&lt;tr&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb&quot;&gt;${it.name}&lt;/td&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb;color:#64748b&quot;&gt;${it.desc}&lt;/td&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb;text-align:center&quot;&gt;${it.qty}&lt;/td&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb;text-align:center&quot;&gt;${it.unit}&lt;/td&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb;text-align:right&quot;&gt;₹${fmt(it.rate)}&lt;/td&gt;&lt;td style=&quot;padding:6px 8px;border:1px solid #e5e7eb;text-align:right;font-weight:600&quot;&gt;₹${fmt(it.amt)}&lt;/td&gt;&lt;/tr&gt;`).join(&quot;&quot;);
+    win.document.write(`&lt;html&gt;&lt;body style=&quot;font-family:sans-serif;padding:2rem;max-width:800px;margin:auto&quot;&gt;&lt;div style=&quot;display:flex;justify-content:space-between;margin-bottom:1rem&quot;&gt;&lt;div&gt;&lt;h2 style=&quot;margin:0&quot;&gt;${CO.name}&lt;/h2&gt;&lt;p style=&quot;margin:4px 0;color:#64748b;font-size:13px&quot;&gt;${CO.address} | ${CO.phone} | ${CO.gstin}&lt;/p&gt;&lt;/div&gt;&lt;div style=&quot;text-align:right&quot;&gt;&lt;h3 style=&quot;margin:0&quot;&gt;QUOTATION&lt;/h3&gt;&lt;p style=&quot;margin:4px 0;font-size:13px&quot;&gt;${qid} | ${date}&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;hr/&gt;&lt;p&gt;&lt;b&gt;To:&lt;/b&gt; ${client} &amp;nbsp;&lt;b&gt;Job:&lt;/b&gt; ${jobid} &amp;nbsp;&lt;b&gt;By:&lt;/b&gt; ${madeBy}&lt;/p&gt;&lt;table style=&quot;width:100%;border-collapse:collapse;margin:1rem 0&quot;&gt;&lt;thead&gt;&lt;tr style=&quot;background:#f1f5f9&quot;&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb;text-align:left&quot;&gt;Item&lt;/th&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb;text-align:left&quot;&gt;Desc&lt;/th&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb&quot;&gt;Qty&lt;/th&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb&quot;&gt;Unit&lt;/th&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb&quot;&gt;Rate&lt;/th&gt;&lt;th style=&quot;padding:8px;border:1px solid #e5e7eb&quot;&gt;Amount&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;${rows}&lt;/tbody&gt;&lt;/table&gt;&lt;div style=&quot;text-align:right;font-size:18px;margin:1rem 0&quot;&gt;&lt;b&gt;Total: ₹${fmt(total)}&lt;/b&gt;&lt;/div&gt;${notes?`&lt;p style=&quot;font-size:13px;color:#64748b&quot;&gt;&lt;b&gt;Notes:&lt;/b&gt; ${notes}&lt;/p&gt;`:&quot;&quot;}&lt;script&gt;window.print();window.close();&lt;\/script&gt;&lt;/body&gt;&lt;/html&gt;`);
+  };
+
+  return (
+    &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.5)&quot;,zIndex:1000,overflowY:&quot;auto&quot;,padding:&quot;1rem&quot;,display:&quot;flex&quot;,justifyContent:&quot;center&quot;,alignItems:&quot;flex-start&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:&quot;100%&quot;,maxWidth:750,marginTop:&quot;1rem&quot;}}&gt;
+        &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+          &lt;h3 style={{margin:0,fontWeight:700,fontSize:17}}&gt;📋 {quote?&quot;Edit&quot;:&quot;New&quot;} Quotation&lt;/h3&gt;
+          &lt;button onClick={onClose} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:22,cursor:&quot;pointer&quot;,color:&quot;#6b7280&quot;}}&gt;✕&lt;/button&gt;
+        &lt;/div&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:6,marginBottom:&quot;1rem&quot;}}&gt;
+          {[&quot;build&quot;,&quot;upload&quot;].map(m=&gt;(
+            &lt;button key={m} onClick={()=&gt;setMode(m)} style={{flex:1,padding:&quot;8px&quot;,borderRadius:8,border:`1px solid ${mode===m?&quot;#3b82f6&quot;:&quot;#e5e7eb&quot;}`,background:mode===m?&quot;#eff6ff&quot;:&quot;#fff&quot;,color:mode===m?&quot;#3b82f6&quot;:&quot;#6b7280&quot;,fontWeight:mode===m?600:400,cursor:&quot;pointer&quot;,fontSize:13}}&gt;
+              {m===&quot;build&quot;?&quot;🛠️ Build Quote&quot;:&quot;📎 Upload PDF/Image&quot;}
+            &lt;/button&gt;
+          ))}
+        &lt;/div&gt;
+        &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:10,marginBottom:4}}&gt;
+          &lt;Inp label=&quot;Quote ID&quot; value={qid} onChange={setQid} placeholder=&quot;QT-003&quot;/&gt;
+          &lt;Inp label=&quot;Job ID&quot; value={jobid} onChange={setJobid}/&gt;
+          &lt;Inp label=&quot;Client Name&quot; value={client} onChange={setClient}/&gt;
+          &lt;Inp label=&quot;Client Phone&quot; value={phone} onChange={setPhone}/&gt;
+          &lt;Inp label=&quot;Date&quot; value={date} onChange={setDate} type=&quot;date&quot;/&gt;
+          &lt;Inp label=&quot;Status&quot; value={status} onChange={setStatus} options={[&quot;Draft&quot;,&quot;Sent&quot;,&quot;Approved&quot;,&quot;Rejected&quot;]}/&gt;
+          &lt;Inp label=&quot;Quote Made By&quot; value={madeBy} onChange={setMadeBy}/&gt;
+        &lt;/div&gt;
+        {mode===&quot;build&quot; &amp;&amp; (
+          &lt;div&gt;
+            &lt;div style={{display:&quot;flex&quot;,gap:6,marginBottom:10,alignItems:&quot;center&quot;,flexWrap:&quot;wrap&quot;}}&gt;
+              &lt;span style={{fontSize:12,fontWeight:600,color:&quot;#6b7280&quot;}}&gt;Template:&lt;/span&gt;
+              {Object.keys(QTMPLS).map(t=&gt;(
+                &lt;button key={t} onClick={()=&gt;applyTmpl(t)} style={{padding:&quot;4px 12px&quot;,borderRadius:20,border:`1px solid ${tmpl===t?&quot;#3b82f6&quot;:&quot;#e5e7eb&quot;}`,background:tmpl===t?&quot;#eff6ff&quot;:&quot;#fff&quot;,color:tmpl===t?&quot;#3b82f6&quot;:&quot;#374151&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;{t}&lt;/button&gt;
+              ))}
+            &lt;/div&gt;
+            &lt;div style={{display:&quot;flex&quot;,gap:6,marginBottom:10}}&gt;
+              {[&quot;structured&quot;,&quot;excel&quot;].map(m=&gt;(
+                &lt;button key={m} onClick={()=&gt;setSheetMode(m)} style={{padding:&quot;5px 14px&quot;,borderRadius:8,border:`1px solid ${sheetMode===m?&quot;#8b5cf6&quot;:&quot;#e5e7eb&quot;}`,background:sheetMode===m?&quot;#f5f3ff&quot;:&quot;#fff&quot;,color:sheetMode===m?&quot;#8b5cf6&quot;:&quot;#6b7280&quot;,fontSize:12,cursor:&quot;pointer&quot;,fontWeight:sheetMode===m?600:400}}&gt;
+                  {m===&quot;structured&quot;?&quot;📋 Structured&quot;:&quot;📊 Excel Grid&quot;}
+                &lt;/button&gt;
+              ))}
+            &lt;/div&gt;
+            {sheetMode===&quot;structured&quot; &amp;&amp; (
+              &lt;div style={{border:&quot;1px solid #e5e7eb&quot;,borderRadius:10,overflow:&quot;auto&quot;,marginBottom:10}}&gt;
+                &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:12,minWidth:560}}&gt;
+                  &lt;thead&gt;
+                    &lt;tr style={{background:&quot;#f8fafc&quot;}}&gt;
+                      {[&quot;Item Name&quot;,&quot;Description&quot;,&quot;Qty&quot;,&quot;Unit&quot;,&quot;Rate ₹&quot;,...extraCols,&quot;Amt ₹&quot;,&quot;&quot;].map(h=&gt;(
+                        &lt;th key={h} style={{padding:&quot;8px 10px&quot;,textAlign:&quot;left&quot;,fontWeight:600,color:extraCols.includes(h)?&quot;#8b5cf6&quot;:&quot;#6b7280&quot;,borderBottom:&quot;1px solid #e5e7eb&quot;,minWidth:h===&quot;Item Name&quot;?130:70}}&gt;
+                          {h}{extraCols.includes(h)&amp;&amp;&lt;button onClick={()=&gt;delCol(h)} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#ef4444&quot;,cursor:&quot;pointer&quot;,fontSize:10,marginLeft:4}}&gt;✕&lt;/button&gt;}
+                        &lt;/th&gt;
+                      ))}
+                    &lt;/tr&gt;
+                  &lt;/thead&gt;
+                  &lt;tbody&gt;
+                    {items.map((it,i)=&gt;(
+                      &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={it.name} onChange={e=&gt;updItem(i,&quot;name&quot;,e.target.value)} placeholder=&quot;Item name&quot; style={{width:&quot;100%&quot;,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;,fontWeight:500}}/&gt;&lt;/td&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={it.desc} onChange={e=&gt;updItem(i,&quot;desc&quot;,e.target.value)} placeholder=&quot;Description&quot; style={{width:&quot;100%&quot;,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;,color:&quot;#64748b&quot;}}/&gt;&lt;/td&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={it.qty} onChange={e=&gt;updItem(i,&quot;qty&quot;,e.target.value)} type=&quot;number&quot; style={{width:50,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;
+                          &lt;select value={it.unit} onChange={e=&gt;updItem(i,&quot;unit&quot;,e.target.value)} style={{border:&quot;none&quot;,fontSize:12,background:&quot;transparent&quot;,outline:&quot;none&quot;}}&gt;
+                            {[&quot;sqft&quot;,&quot;kg&quot;,&quot;pcs&quot;,&quot;rmt&quot;,&quot;ltr&quot;,&quot;job&quot;,&quot;set&quot;].map(u=&gt;&lt;option key={u}&gt;{u}&lt;/option&gt;)}
+                          &lt;/select&gt;
+                        &lt;/td&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={it.rate} onChange={e=&gt;updItem(i,&quot;rate&quot;,e.target.value)} type=&quot;number&quot; style={{width:60,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                        {extraCols.map(c=&gt;(
+                          &lt;td key={c} style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={it[c]||&quot;&quot;} onChange={e=&gt;updItem(i,c,e.target.value)} style={{width:65,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                        ))}
+                        &lt;td style={{padding:&quot;4px 6px&quot;,fontWeight:600}}&gt;₹{fmt(it.amt||0)}&lt;/td&gt;
+                        &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;button onClick={()=&gt;delItem(i)} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#ef4444&quot;,cursor:&quot;pointer&quot;}}&gt;✕&lt;/button&gt;&lt;/td&gt;
+                      &lt;/tr&gt;
+                    ))}
+                  &lt;/tbody&gt;
+                &lt;/table&gt;
+                &lt;div style={{padding:&quot;8px 10px&quot;,display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,borderTop:&quot;1px solid #e5e7eb&quot;,background:&quot;#f8fafc&quot;,flexWrap:&quot;wrap&quot;,gap:6}}&gt;
+                  &lt;div style={{display:&quot;flex&quot;,gap:6,alignItems:&quot;center&quot;,flexWrap:&quot;wrap&quot;}}&gt;
+                    &lt;button onClick={addItem} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#3b82f6&quot;,cursor:&quot;pointer&quot;,fontSize:13,fontWeight:500}}&gt;+ Add Row&lt;/button&gt;
+                    &lt;span style={{color:&quot;#e5e7eb&quot;}}&gt;|&lt;/span&gt;
+                    &lt;input value={newColName} onChange={e=&gt;setNewColName(e.target.value)} placeholder=&quot;New column name&quot; style={{padding:&quot;4px 8px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:6,fontSize:12,width:130}}/&gt;
+                    &lt;button onClick={addCol} style={{background:&quot;#8b5cf6&quot;,color:&quot;#fff&quot;,border:&quot;none&quot;,borderRadius:6,padding:&quot;4px 10px&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;+ Column&lt;/button&gt;
+                  &lt;/div&gt;
+                  &lt;span style={{fontWeight:700,fontSize:15}}&gt;Total: ₹{fmt(total)}&lt;/span&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+            )}
+            {sheetMode===&quot;excel&quot; &amp;&amp; (
+              &lt;div style={{border:&quot;1px solid #e5e7eb&quot;,borderRadius:10,overflow:&quot;auto&quot;,marginBottom:10}}&gt;
+                &lt;table style={{borderCollapse:&quot;collapse&quot;,fontSize:12}}&gt;
+                  &lt;tbody&gt;
+                    {grid.map((row,ri)=&gt;(
+                      &lt;tr key={ri}&gt;
+                        {row.map((cell,ci)=&gt;(
+                          &lt;td key={ci} style={{border:&quot;1px solid #e5e7eb&quot;,padding:0}}&gt;
+                            &lt;input value={cell} onChange={e=&gt;updGrid(ri,ci,e.target.value)} style={{border:&quot;none&quot;,padding:&quot;6px 8px&quot;,fontSize:12,fontWeight:ri===0?700:400,background:ri===0?&quot;#f8fafc&quot;:&quot;#fff&quot;,outline:&quot;none&quot;,minWidth:90,width:&quot;100%&quot;,boxSizing:&quot;border-box&quot;}}/&gt;
+                          &lt;/td&gt;
+                        ))}
+                        &lt;td style={{border:&quot;1px solid #e5e7eb&quot;,background:&quot;#fef2f2&quot;}}&gt;
+                          {ri&gt;0 &amp;&amp; &lt;button onClick={()=&gt;delGridRow(ri)} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#ef4444&quot;,cursor:&quot;pointer&quot;,padding:&quot;4px 6px&quot;}}&gt;✕&lt;/button&gt;}
+                        &lt;/td&gt;
+                      &lt;/tr&gt;
+                    ))}
+                  &lt;/tbody&gt;
+                &lt;/table&gt;
+                &lt;div style={{padding:&quot;8px 10px&quot;,display:&quot;flex&quot;,gap:8,borderTop:&quot;1px solid #e5e7eb&quot;,background:&quot;#f8fafc&quot;}}&gt;
+                  &lt;button onClick={addGridRow} style={{background:&quot;none&quot;,border:&quot;1px solid #3b82f6&quot;,color:&quot;#3b82f6&quot;,borderRadius:6,padding:&quot;4px 10px&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;+ Row&lt;/button&gt;
+                  &lt;button onClick={addGridCol} style={{background:&quot;none&quot;,border:&quot;1px solid #8b5cf6&quot;,color:&quot;#8b5cf6&quot;,borderRadius:6,padding:&quot;4px 10px&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;+ Col&lt;/button&gt;
+                  &lt;button onClick={()=&gt;delGridCol(grid[0].length-1)} disabled={grid[0].length&lt;=1} style={{background:&quot;none&quot;,border:&quot;1px solid #ef4444&quot;,color:&quot;#ef4444&quot;,borderRadius:6,padding:&quot;4px 10px&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;- Col&lt;/button&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+            )}
+            &lt;Inp label=&quot;Notes / Terms&quot; value={notes} onChange={setNotes} placeholder=&quot;GST extra as applicable...&quot;/&gt;
+          &lt;/div&gt;
+        )}
+        {mode===&quot;upload&quot; &amp;&amp; (
+          &lt;div style={{border:&quot;2px dashed #e5e7eb&quot;,borderRadius:10,padding:&quot;2rem&quot;,textAlign:&quot;center&quot;,marginBottom:12}}&gt;
+            {attachedFile ? (
+              &lt;div&gt;
+                &lt;div style={{fontSize:13,color:&quot;#10b981&quot;,fontWeight:600,marginBottom:8}}&gt;✅ {attachedName}&lt;/div&gt;
+                {attachedFile.startsWith(&quot;data:image&quot;) &amp;&amp; &lt;img src={attachedFile} alt=&quot;quote&quot; style={{maxWidth:&quot;100%&quot;,maxHeight:200,borderRadius:8,border:&quot;1px solid #e5e7eb&quot;}}/&gt;}
+                {attachedFile.startsWith(&quot;data:application/pdf&quot;) &amp;&amp; &lt;div style={{color:&quot;#3b82f6&quot;,fontSize:13}}&gt;📄 PDF attached&lt;/div&gt;}
+                &lt;br/&gt;
+                &lt;Btn small outline color=&quot;#6b7280&quot; onClick={()=&gt;{setAttachedFile(null);setAttachedName(&quot;&quot;);}}&gt;Remove&lt;/Btn&gt;
+              &lt;/div&gt;
+            ) : (
+              &lt;div&gt;
+                &lt;div style={{fontSize:32,marginBottom:8}}&gt;📎&lt;/div&gt;
+                &lt;div style={{color:&quot;#64748b&quot;,fontSize:13,marginBottom:12}}&gt;Upload quote PDF or image&lt;/div&gt;
+                &lt;Btn onClick={()=&gt;fileRef.current.click()}&gt;Choose File&lt;/Btn&gt;
+              &lt;/div&gt;
+            )}
+            &lt;input ref={fileRef} type=&quot;file&quot; accept=&quot;.pdf,image/*&quot; onChange={handleFile} style={{display:&quot;none&quot;}}/&gt;
+          &lt;/div&gt;
+        )}
+        &lt;div style={{display:&quot;flex&quot;,gap:8,flexWrap:&quot;wrap&quot;}}&gt;
+          &lt;Btn onClick={save}&gt;💾 Save Quote&lt;/Btn&gt;
+          {mode===&quot;build&quot; &amp;&amp; &lt;Btn onClick={printQuote} color=&quot;#10b981&quot;&gt;🖨️ Print/PDF&lt;/Btn&gt;}
+          &lt;Btn onClick={onClose} color=&quot;#6b7280&quot; outline&gt;Cancel&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── QUOTE VIEWER ─────────────────────────────────────────────────────────────
+function QuoteViewer({quote,onClose}) {
+  const total = (quote.items||[]).reduce((s,i)=&gt;s+(Number(i.amt)||0),0);
+  return (
+    &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.5)&quot;,zIndex:1000,overflowY:&quot;auto&quot;,padding:&quot;1rem&quot;,display:&quot;flex&quot;,justifyContent:&quot;center&quot;,alignItems:&quot;flex-start&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:&quot;100%&quot;,maxWidth:640,marginTop:&quot;1rem&quot;}}&gt;
+        &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+          &lt;h3 style={{margin:0,fontWeight:700}}&gt;Quote — {quote.QuoteID}&lt;/h3&gt;
+          &lt;button onClick={onClose} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:22,cursor:&quot;pointer&quot;,color:&quot;#6b7280&quot;}}&gt;✕&lt;/button&gt;
+        &lt;/div&gt;
+        &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:8,marginBottom:&quot;1rem&quot;,fontSize:13}}&gt;
+          {[[&quot;Client&quot;,quote.Client],[&quot;Job&quot;,quote.JobID],[&quot;Date&quot;,quote.Date],[&quot;Made By&quot;,quote.QuoteMadeBy]].map(([k,v])=&gt;(
+            &lt;div key={k}&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;{k}:&lt;/span&gt; &lt;b&gt;{v}&lt;/b&gt;&lt;/div&gt;
+          ))}
+          &lt;div&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;Status:&lt;/span&gt; &lt;Badge s={quote.Status}/&gt;&lt;/div&gt;
+          &lt;div&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;Amount:&lt;/span&gt; &lt;b&gt;₹{fmt(quote.Amount)}&lt;/b&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        {quote.attachedFile ? (
+          &lt;div&gt;
+            {quote.attachedFile.startsWith(&quot;data:image&quot;) &amp;&amp; &lt;img src={quote.attachedFile} alt=&quot;quote&quot; style={{width:&quot;100%&quot;,borderRadius:8,border:&quot;1px solid #e5e7eb&quot;}}/&gt;}
+            {quote.attachedFile.startsWith(&quot;data:application/pdf&quot;) &amp;&amp; (
+              &lt;div style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,background:&quot;#f8fafc&quot;,borderRadius:8}}&gt;
+                &lt;div style={{fontSize:40}}&gt;📄&lt;/div&gt;
+                &lt;div style={{fontSize:13,marginBottom:12}}&gt;{quote.attachedName}&lt;/div&gt;
+                &lt;a href={quote.attachedFile} download={quote.attachedName}&gt;&lt;Btn&gt;⬇️ Download PDF&lt;/Btn&gt;&lt;/a&gt;
+              &lt;/div&gt;
+            )}
+          &lt;/div&gt;
+        ) : quote.items &amp;&amp; quote.items.length&gt;0 ? (
+          &lt;div&gt;
+            &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+              &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13,marginBottom:10}}&gt;
+                &lt;thead&gt;
+                  &lt;tr style={{background:&quot;#f8fafc&quot;}}&gt;
+                    {[&quot;Item Name&quot;,&quot;Description&quot;,&quot;Qty&quot;,&quot;Unit&quot;,&quot;Rate&quot;,&quot;Amount&quot;].map(h=&gt;(
+                      &lt;th key={h} style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;left&quot;,fontWeight:600,color:&quot;#6b7280&quot;}}&gt;{h}&lt;/th&gt;
+                    ))}
+                  &lt;/tr&gt;
+                &lt;/thead&gt;
+                &lt;tbody&gt;
+                  {quote.items.map((it,i)=&gt;(
+                    &lt;tr key={i}&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,fontWeight:500}}&gt;{it.name}&lt;/td&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,color:&quot;#64748b&quot;,fontSize:12}}&gt;{it.desc}&lt;/td&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;center&quot;}}&gt;{it.qty}&lt;/td&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;center&quot;}}&gt;{it.unit}&lt;/td&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;right&quot;}}&gt;₹{fmt(it.rate)}&lt;/td&gt;
+                      &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;right&quot;,fontWeight:600}}&gt;₹{fmt(it.amt)}&lt;/td&gt;
+                    &lt;/tr&gt;
+                  ))}
+                &lt;/tbody&gt;
+              &lt;/table&gt;
+            &lt;/div&gt;
+            &lt;div style={{textAlign:&quot;right&quot;,fontWeight:700,fontSize:16,marginBottom:8}}&gt;Total: ₹{fmt(total)}&lt;/div&gt;
+            {quote.notes &amp;&amp; &lt;div style={{fontSize:13,color:&quot;#64748b&quot;}}&gt;Notes: {quote.notes}&lt;/div&gt;}
+          &lt;/div&gt;
+        ) : &lt;div style={{color:&quot;#9ca3af&quot;,textAlign:&quot;center&quot;,padding:&quot;2rem&quot;}}&gt;No quote details.&lt;/div&gt;}
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── GLASS ORDER FORM ──────────────────────────────────────────────────────────
+function GlassOrderForm({order,onSave,onClose}) {
+  const [oid,setOid] = useState(order?.OrderID||&quot;&quot;);
+  const [jobid,setJobid] = useState(order?.JobID||&quot;&quot;);
+  const [client,setClient] = useState(order?.Client||&quot;&quot;);
+  const [glassType,setGlassType] = useState(order?.GlassType||&quot;5mm Clear Float&quot;);
+  const [thickness,setThickness] = useState(order?.Thickness||&quot;5mm&quot;);
+  const [supplier,setSupplier] = useState(order?.Supplier||&quot;&quot;);
+  const [orderDate,setOrderDate] = useState(order?.OrderDate||new Date().toISOString().split(&quot;T&quot;)[0]);
+  const [assignedTo,setAssignedTo] = useState(order?.AssignedTo||&quot;&quot;);
+  const [status,setStatus] = useState(order?.Status||&quot;Order Placed&quot;);
+  const [cuts,setCuts] = useState(order?.cuttingList?.length ? order.cuttingList.map(r=&gt;({...r})) : [{width:&quot;&quot;,height:&quot;&quot;,qty:&quot;&quot;,type:&quot;5mm Clear Float&quot;,edge:&quot;Polished&quot;}]);
+  const [attachedFile,setAttachedFile] = useState(order?.attachedFile||null);
+  const [attachedName,setAttachedName] = useState(order?.attachedName||&quot;&quot;);
+  const fileRef = useRef();
+
+  const updCut = (i,k,v) =&gt; setCuts(p=&gt;p.map((r,ri)=&gt;ri===i?{...r,[k]:v}:r));
+  const addCut = () =&gt; setCuts(p=&gt;[...p,{width:&quot;&quot;,height:&quot;&quot;,qty:&quot;&quot;,type:&quot;5mm Clear Float&quot;,edge:&quot;Polished&quot;}]);
+  const delCut = i =&gt; setCuts(p=&gt;p.filter((_,ri)=&gt;ri!==i));
+  const handleFile = e =&gt; { const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=ev=&gt;{setAttachedFile(ev.target.result);setAttachedName(f.name);}; r.readAsDataURL(f); };
+  const save = () =&gt; onSave({OrderID:oid,JobID:jobid,Client:client,GlassType:glassType,Thickness:thickness,Supplier:supplier,OrderDate:orderDate,AssignedTo:assignedTo,Status:status,VerifiedBy:order?.VerifiedBy||&quot;&quot;,VerifiedDate:order?.VerifiedDate||&quot;&quot;,cuttingList:cuts,attachedFile,attachedName});
+
+  return (
+    &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.5)&quot;,zIndex:1000,overflowY:&quot;auto&quot;,padding:&quot;1rem&quot;,display:&quot;flex&quot;,justifyContent:&quot;center&quot;,alignItems:&quot;flex-start&quot;}}&gt;
+      &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:&quot;100%&quot;,maxWidth:680,marginTop:&quot;1rem&quot;}}&gt;
+        &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+          &lt;h3 style={{margin:0,fontWeight:700,fontSize:17}}&gt;🪟 {order?&quot;Edit&quot;:&quot;New&quot;} Glass Order&lt;/h3&gt;
+          &lt;button onClick={onClose} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:22,cursor:&quot;pointer&quot;,color:&quot;#6b7280&quot;}}&gt;✕&lt;/button&gt;
+        &lt;/div&gt;
+        &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:10,marginBottom:4}}&gt;
+          &lt;Inp label=&quot;Order ID&quot; value={oid} onChange={setOid} placeholder=&quot;GO-002&quot;/&gt;
+          &lt;Inp label=&quot;Job ID&quot; value={jobid} onChange={setJobid} placeholder=&quot;ENQ-001&quot;/&gt;
+          &lt;Inp label=&quot;Client&quot; value={client} onChange={setClient}/&gt;
+          &lt;Inp label=&quot;Glass Type&quot; value={glassType} onChange={setGlassType} options={GLASS_TYPES}/&gt;
+          &lt;Inp label=&quot;Thickness&quot; value={thickness} onChange={setThickness} options={[&quot;4mm&quot;,&quot;5mm&quot;,&quot;6mm&quot;,&quot;8mm&quot;,&quot;10mm&quot;,&quot;12mm&quot;]}/&gt;
+          &lt;Inp label=&quot;Supplier&quot; value={supplier} onChange={setSupplier}/&gt;
+          &lt;Inp label=&quot;Order Date&quot; value={orderDate} onChange={setOrderDate} type=&quot;date&quot;/&gt;
+          &lt;Inp label=&quot;Assigned To&quot; value={assignedTo} onChange={setAssignedTo}/&gt;
+          &lt;Inp label=&quot;Status&quot; value={status} onChange={setStatus} options={[&quot;Order Placed&quot;,&quot;Glass Received&quot;,&quot;Cutting In Progress&quot;,&quot;Cutting Done&quot;,&quot;Verified&quot;]}/&gt;
+        &lt;/div&gt;
+        &lt;div style={{fontWeight:600,fontSize:14,margin:&quot;12px 0 8px&quot;,color:&quot;#1e293b&quot;}}&gt;📐 Cutting List&lt;/div&gt;
+        &lt;div style={{border:&quot;1px solid #e5e7eb&quot;,borderRadius:10,overflow:&quot;auto&quot;,marginBottom:12}}&gt;
+          &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:12,minWidth:480}}&gt;
+            &lt;thead&gt;
+              &lt;tr style={{background:&quot;#f8fafc&quot;}}&gt;
+                {[&quot;Width mm&quot;,&quot;Height mm&quot;,&quot;Qty&quot;,&quot;Glass Type&quot;,&quot;Edge&quot;,&quot;&quot;].map(h=&gt;(
+                  &lt;th key={h} style={{padding:&quot;8px 10px&quot;,textAlign:&quot;left&quot;,fontWeight:600,color:&quot;#6b7280&quot;,borderBottom:&quot;1px solid #e5e7eb&quot;}}&gt;{h}&lt;/th&gt;
+                ))}
+              &lt;/tr&gt;
+            &lt;/thead&gt;
+            &lt;tbody&gt;
+              {cuts.map((row,i)=&gt;(
+                &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={row.width} onChange={e=&gt;updCut(i,&quot;width&quot;,e.target.value)} type=&quot;number&quot; placeholder=&quot;900&quot; style={{width:65,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={row.height} onChange={e=&gt;updCut(i,&quot;height&quot;,e.target.value)} type=&quot;number&quot; placeholder=&quot;1200&quot; style={{width:65,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;input value={row.qty} onChange={e=&gt;updCut(i,&quot;qty&quot;,e.target.value)} type=&quot;number&quot; placeholder=&quot;1&quot; style={{width:45,border:&quot;none&quot;,fontSize:12,outline:&quot;none&quot;}}/&gt;&lt;/td&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;
+                    &lt;select value={row.type} onChange={e=&gt;updCut(i,&quot;type&quot;,e.target.value)} style={{border:&quot;none&quot;,fontSize:12,background:&quot;transparent&quot;,outline:&quot;none&quot;,maxWidth:120}}&gt;
+                      {GLASS_TYPES.map(t=&gt;&lt;option key={t}&gt;{t}&lt;/option&gt;)}
+                    &lt;/select&gt;
+                  &lt;/td&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;
+                    &lt;select value={row.edge} onChange={e=&gt;updCut(i,&quot;edge&quot;,e.target.value)} style={{border:&quot;none&quot;,fontSize:12,background:&quot;transparent&quot;,outline:&quot;none&quot;}}&gt;
+                      {EDGE_TYPES.map(t=&gt;&lt;option key={t}&gt;{t}&lt;/option&gt;)}
+                    &lt;/select&gt;
+                  &lt;/td&gt;
+                  &lt;td style={{padding:&quot;4px 6px&quot;}}&gt;&lt;button onClick={()=&gt;delCut(i)} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#ef4444&quot;,cursor:&quot;pointer&quot;,fontSize:14}}&gt;✕&lt;/button&gt;&lt;/td&gt;
+                &lt;/tr&gt;
+              ))}
+            &lt;/tbody&gt;
+          &lt;/table&gt;
+          &lt;div style={{padding:&quot;8px 10px&quot;,borderTop:&quot;1px solid #e5e7eb&quot;,background:&quot;#f8fafc&quot;}}&gt;
+            &lt;button onClick={addCut} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#3b82f6&quot;,cursor:&quot;pointer&quot;,fontSize:13,fontWeight:500}}&gt;+ Add Row&lt;/button&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div style={{fontWeight:600,fontSize:14,marginBottom:8,color:&quot;#1e293b&quot;}}&gt;📎 Attach File / Image&lt;/div&gt;
+        &lt;div style={{border:&quot;2px dashed #e5e7eb&quot;,borderRadius:10,padding:&quot;1.25rem&quot;,textAlign:&quot;center&quot;,marginBottom:12}}&gt;
+          {attachedFile ? (
+            &lt;div&gt;
+              &lt;div style={{fontSize:13,color:&quot;#10b981&quot;,fontWeight:600,marginBottom:6}}&gt;✅ {attachedName}&lt;/div&gt;
+              {attachedFile.startsWith(&quot;data:image&quot;) &amp;&amp; &lt;img src={attachedFile} alt=&quot;cutting&quot; style={{maxWidth:&quot;100%&quot;,maxHeight:150,borderRadius:8,marginBottom:8}}/&gt;}
+              {attachedFile.startsWith(&quot;data:application/pdf&quot;) &amp;&amp; &lt;div style={{color:&quot;#3b82f6&quot;,fontSize:13,marginBottom:8}}&gt;📄 PDF attached&lt;/div&gt;}
+              &lt;Btn small outline color=&quot;#6b7280&quot; onClick={()=&gt;{setAttachedFile(null);setAttachedName(&quot;&quot;);}}&gt;Remove&lt;/Btn&gt;
+            &lt;/div&gt;
+          ) : (
+            &lt;div&gt;
+              &lt;div style={{fontSize:28,marginBottom:6}}&gt;📎&lt;/div&gt;
+              &lt;div style={{color:&quot;#64748b&quot;,fontSize:13,marginBottom:10}}&gt;Upload cutting diagram or image&lt;/div&gt;
+              &lt;Btn small onClick={()=&gt;fileRef.current.click()}&gt;Choose File&lt;/Btn&gt;
+            &lt;/div&gt;
+          )}
+          &lt;input ref={fileRef} type=&quot;file&quot; accept=&quot;.pdf,image/*&quot; onChange={handleFile} style={{display:&quot;none&quot;}}/&gt;
+        &lt;/div&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+          &lt;Btn onClick={save}&gt;💾 Save Order&lt;/Btn&gt;
+          &lt;Btn color=&quot;#6b7280&quot; outline onClick={onClose}&gt;Cancel&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  );
+}
+
+// ── GLASS ORDER MODULE ────────────────────────────────────────────────────────
+function GlassOrderModule({data,setData}) {
+  const [orderModal,setOrderModal] = useState(null);
+  const [viewOrder,setViewOrder] = useState(null);
+  const [verifyIdx,setVerifyIdx] = useState(null);
+  const [search,setSearch] = useState(&quot;&quot;);
+  const [sf,setSf] = useState(&quot;All&quot;);
+
+  const rows = (data.glassOrders||[]).filter(r=&gt;{
+    const m = !search||Object.values(r).join(&quot; &quot;).toLowerCase().includes(search.toLowerCase());
+    const s = sf===&quot;All&quot;||r.Status===sf;
+    return m&amp;&amp;s;
+  });
+
+  const saveOrder = o =&gt; {
+    setData(d=&gt;{
+      const a = [...(d.glassOrders||[])];
+      orderModal?.idx!=null ? a[orderModal.idx]={...o} : a.unshift({...o});
+      return {...d,glassOrders:a};
+    });
+    setOrderModal(null);
+  };
+
+  const doVerify = (name,date) =&gt; {
+    setData(d=&gt;{
+      const a = [...(d.glassOrders||[])];
+      a[verifyIdx] = {...a[verifyIdx],VerifiedBy:name,VerifiedDate:date,Status:&quot;Verified&quot;};
+      return {...d,glassOrders:a};
+    });
+    setVerifyIdx(null);
+  };
+
+  const GOList = (data.glassOrders||[]);
+
+  return (
+    &lt;div&gt;
+      &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+        &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;🪟 Glass Order / Cutting&lt;/h2&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+          &lt;Btn onClick={()=&gt;setOrderModal({idx:null})}&gt;+ New Order&lt;/Btn&gt;
+          &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV([&quot;OrderID&quot;,&quot;JobID&quot;,&quot;Client&quot;,&quot;GlassType&quot;,&quot;Thickness&quot;,&quot;Supplier&quot;,&quot;OrderDate&quot;,&quot;AssignedTo&quot;,&quot;VerifiedBy&quot;,&quot;VerifiedDate&quot;,&quot;Status&quot;],GOList,&quot;glass-orders&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+        &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+        &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+          {[&quot;All&quot;,&quot;Order Placed&quot;,&quot;Glass Received&quot;,&quot;Cutting In Progress&quot;,&quot;Cutting Done&quot;,&quot;Verified&quot;].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+        &lt;/select&gt;
+      &lt;/div&gt;
+      &lt;Card&gt;
+        &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+          &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+            &lt;thead&gt;
+              &lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;
+                {[&quot;Order ID&quot;,&quot;Job ID&quot;,&quot;Client&quot;,&quot;Glass Type&quot;,&quot;Supplier&quot;,&quot;Assigned To&quot;,&quot;Cuts&quot;,&quot;File&quot;,&quot;Verified By&quot;,&quot;Status&quot;,&quot;Actions&quot;].map(h=&gt;(
+                  &lt;TH key={h}&gt;{h}&lt;/TH&gt;
+                ))}
+              &lt;/tr&gt;
+            &lt;/thead&gt;
+            &lt;tbody&gt;
+              {rows.length===0
+                ? &lt;tr&gt;&lt;td colSpan={11} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No glass orders yet.&lt;/td&gt;&lt;/tr&gt;
+                : rows.map((row,i)=&gt;{
+                    const ri = GOList.indexOf(row);
+                    const verified = !!row.VerifiedBy;
+                    return (
+                      &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:verified?&quot;#f0fdf4&quot;:&quot;&quot;}}&gt;
+                        &lt;TD style={{fontWeight:600,color:&quot;#3b82f6&quot;}}&gt;{row.OrderID}&lt;/TD&gt;
+                        &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{row.JobID}&lt;/TD&gt;
+                        &lt;TD style={{fontWeight:500}}&gt;{row.Client}&lt;/TD&gt;
+                        &lt;TD&gt;{row.GlassType}&lt;/TD&gt;
+                        &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{row.Supplier}&lt;/TD&gt;
+                        &lt;TD&gt;{row.AssignedTo}&lt;/TD&gt;
+                        &lt;TD&gt;&lt;span style={{background:&quot;#eff6ff&quot;,color:&quot;#3b82f6&quot;,borderRadius:6,padding:&quot;2px 8px&quot;,fontSize:12}}&gt;{(row.cuttingList||[]).length} rows&lt;/span&gt;&lt;/TD&gt;
+                        &lt;TD style={{textAlign:&quot;center&quot;}}&gt;{row.attachedFile?&lt;span style={{color:&quot;#10b981&quot;,fontSize:14}}&gt;📎&lt;/span&gt;:&lt;span style={{color:&quot;#d1d5db&quot;}}&gt;—&lt;/span&gt;}&lt;/TD&gt;
+                        &lt;TD&gt;
+                          {verified
+                            ? &lt;span style={{color:&quot;#10b981&quot;,fontWeight:600,fontSize:12}}&gt;✅ {row.VerifiedBy}&lt;br/&gt;&lt;span style={{color:&quot;#9ca3af&quot;,fontWeight:400}}&gt;{row.VerifiedDate}&lt;/span&gt;&lt;/span&gt;
+                            : &lt;span style={{color:&quot;#9ca3af&quot;,fontSize:12}}&gt;Pending&lt;/span&gt;}
+                        &lt;/TD&gt;
+                        &lt;TD&gt;&lt;Badge s={row.Status}/&gt;&lt;/TD&gt;
+                        &lt;TD&gt;
+                          &lt;div style={{display:&quot;flex&quot;,gap:5,flexWrap:&quot;wrap&quot;}}&gt;
+                            &lt;Btn small onClick={()=&gt;setViewOrder(row)}&gt;👁 View&lt;/Btn&gt;
+                            &lt;Btn small color=&quot;#8b5cf6&quot; onClick={()=&gt;setOrderModal({idx:ri,order:row})}&gt;✏️&lt;/Btn&gt;
+                            {!verified &amp;&amp; &lt;Btn small color=&quot;#10b981&quot; onClick={()=&gt;setVerifyIdx(ri)}&gt;✔ Verify&lt;/Btn&gt;}
+                          &lt;/div&gt;
+                        &lt;/TD&gt;
+                      &lt;/tr&gt;
+                    );
+                  })
+              }
+            &lt;/tbody&gt;
+          &lt;/table&gt;
+        &lt;/div&gt;
+      &lt;/Card&gt;
+
+      {orderModal &amp;&amp; &lt;GlassOrderForm order={orderModal.order} onSave={saveOrder} onClose={()=&gt;setOrderModal(null)}/&gt;}
+
+      {viewOrder &amp;&amp; (
+        &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.5)&quot;,zIndex:1000,overflowY:&quot;auto&quot;,padding:&quot;1rem&quot;,display:&quot;flex&quot;,justifyContent:&quot;center&quot;,alignItems:&quot;flex-start&quot;}}&gt;
+          &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:&quot;100%&quot;,maxWidth:660,marginTop:&quot;1rem&quot;}}&gt;
+            &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+              &lt;h3 style={{margin:0,fontWeight:700}}&gt;🪟 {viewOrder.OrderID}&lt;/h3&gt;
+              &lt;button onClick={()=&gt;setViewOrder(null)} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:22,cursor:&quot;pointer&quot;,color:&quot;#6b7280&quot;}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+            &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:8,marginBottom:&quot;1rem&quot;,fontSize:13}}&gt;
+              {[[&quot;Job ID&quot;,viewOrder.JobID],[&quot;Client&quot;,viewOrder.Client],[&quot;Glass Type&quot;,viewOrder.GlassType],[&quot;Thickness&quot;,viewOrder.Thickness],[&quot;Supplier&quot;,viewOrder.Supplier],[&quot;Order Date&quot;,viewOrder.OrderDate],[&quot;Assigned To&quot;,viewOrder.AssignedTo]].map(([k,v])=&gt;(
+                &lt;div key={k}&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;{k}:&lt;/span&gt; &lt;b&gt;{v}&lt;/b&gt;&lt;/div&gt;
+              ))}
+              &lt;div&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;Status:&lt;/span&gt; &lt;Badge s={viewOrder.Status}/&gt;&lt;/div&gt;
+              {viewOrder.VerifiedBy &amp;&amp; &lt;div style={{gridColumn:&quot;1/-1&quot;}}&gt;&lt;span style={{color:&quot;#6b7280&quot;}}&gt;Verified By:&lt;/span&gt; &lt;b style={{color:&quot;#10b981&quot;}}&gt;✅ {viewOrder.VerifiedBy}&lt;/b&gt; on {viewOrder.VerifiedDate}&lt;/div&gt;}
+            &lt;/div&gt;
+            &lt;div style={{fontWeight:600,fontSize:14,marginBottom:8,color:&quot;#1e293b&quot;}}&gt;📐 Cutting List&lt;/div&gt;
+            {(viewOrder.cuttingList||[]).length===0
+              ? &lt;div style={{color:&quot;#9ca3af&quot;,fontSize:13,marginBottom:12}}&gt;No cutting list.&lt;/div&gt;
+              : (
+                &lt;div style={{overflowX:&quot;auto&quot;,marginBottom:12}}&gt;
+                  &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+                    &lt;thead&gt;
+                      &lt;tr style={{background:&quot;#f8fafc&quot;}}&gt;
+                        {[&quot;Width mm&quot;,&quot;Height mm&quot;,&quot;Qty&quot;,&quot;Glass Type&quot;,&quot;Edge Finish&quot;].map(h=&gt;(
+                          &lt;th key={h} style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;left&quot;,fontWeight:600,color:&quot;#6b7280&quot;}}&gt;{h}&lt;/th&gt;
+                        ))}
+                      &lt;/tr&gt;
+                    &lt;/thead&gt;
+                    &lt;tbody&gt;
+                      {viewOrder.cuttingList.map((r,i)=&gt;(
+                        &lt;tr key={i}&gt;
+                          &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,fontWeight:600}}&gt;{r.width}&lt;/td&gt;
+                          &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,fontWeight:600}}&gt;{r.height}&lt;/td&gt;
+                          &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,textAlign:&quot;center&quot;}}&gt;{r.qty}&lt;/td&gt;
+                          &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,color:&quot;#6b7280&quot;}}&gt;{r.type}&lt;/td&gt;
+                          &lt;td style={{padding:&quot;8px&quot;,border:&quot;1px solid #e5e7eb&quot;,color:&quot;#6b7280&quot;}}&gt;{r.edge}&lt;/td&gt;
+                        &lt;/tr&gt;
+                      ))}
+                    &lt;/tbody&gt;
+                  &lt;/table&gt;
+                &lt;/div&gt;
+              )
+            }
+            {viewOrder.attachedFile &amp;&amp; (
+              &lt;div style={{marginTop:8}}&gt;
+                &lt;div style={{fontWeight:600,fontSize:14,marginBottom:8,color:&quot;#1e293b&quot;}}&gt;📎 Attached File&lt;/div&gt;
+                {viewOrder.attachedFile.startsWith(&quot;data:image&quot;)
+                  ? &lt;img src={viewOrder.attachedFile} alt=&quot;cutting&quot; style={{maxWidth:&quot;100%&quot;,borderRadius:8,border:&quot;1px solid #e5e7eb&quot;}}/&gt;
+                  : (
+                    &lt;div style={{background:&quot;#f8fafc&quot;,borderRadius:8,padding:&quot;1rem&quot;,textAlign:&quot;center&quot;}}&gt;
+                      &lt;div style={{fontSize:32}}&gt;📄&lt;/div&gt;
+                      &lt;div style={{fontSize:13,marginBottom:8}}&gt;{viewOrder.attachedName}&lt;/div&gt;
+                      &lt;a href={viewOrder.attachedFile} download={viewOrder.attachedName}&gt;&lt;Btn small&gt;⬇️ Download&lt;/Btn&gt;&lt;/a&gt;
+                    &lt;/div&gt;
+                  )
+                }
+              &lt;/div&gt;
+            )}
+          &lt;/div&gt;
+        &lt;/div&gt;
+      )}
+
+      {verifyIdx!==null &amp;&amp; (
+        &lt;VerifyModal
+          label={GOList[verifyIdx]?.OrderID+&quot; — &quot;+GOList[verifyIdx]?.Client}
+          onConfirm={doVerify}
+          onClose={()=&gt;setVerifyIdx(null)}
+        /&gt;
+      )}
+    &lt;/div&gt;
+  );
+}
+
+// ── FABRICATION MODULE ────────────────────────────────────────────────────────
+function FabricationModule({data,setData}) {
+  const [search,setSearch] = useState(&quot;&quot;);
+  const [sf,setSf] = useState(&quot;All&quot;);
+  const [verifyIdx,setVerifyIdx] = useState(null);
+  const [modal,setModal] = useState(null);
+  const [form,setForm] = useState({});
+  const [editIdx,setEditIdx] = useState(null);
+
+  const rows = data.fabrication.filter(r=&gt;{
+    const m = !search||Object.values(r).join(&quot; &quot;).toLowerCase().includes(search.toLowerCase());
+    const s = sf===&quot;All&quot;||r.Status===sf||r.Stage===sf;
+    return m&amp;&amp;s;
+  });
+
+  const openAdd = () =&gt; { setForm({...EMPTY.fabrication}); setEditIdx(null); setModal(true); };
+  const openEdit = (realIdx) =&gt; { setForm({...data.fabrication[realIdx]}); setEditIdx(realIdx); setModal(true); };
+  const saveForm = () =&gt; {
+    setData(d=&gt;{const a=[...d.fabrication];editIdx!==null?a[editIdx]={...form}:a.unshift({...form});return{...d,fabrication:a};});
+    setModal(null);
+  };
+  const doVerify = (name,date) =&gt; {
+    setData(d=&gt;{const a=[...d.fabrication];a[verifyIdx]={...a[verifyIdx],VerifiedBy:name,VerifiedDate:date,Status:&quot;Completed&quot;};return{...d,fabrication:a};});
+    setVerifyIdx(null);
+  };
+
+  return (
+    &lt;div&gt;
+      &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+        &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;🔧 Aluminium Fabrication&lt;/h2&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+          &lt;Btn onClick={openAdd}&gt;+ Add New&lt;/Btn&gt;
+          &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV([&quot;JobID&quot;,&quot;Client&quot;,&quot;Project&quot;,&quot;Stage&quot;,&quot;AssignedTo&quot;,&quot;StartDate&quot;,&quot;VerifiedBy&quot;,&quot;VerifiedDate&quot;,&quot;Status&quot;],data.fabrication,&quot;fabrication&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+        &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+        &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+          {[&quot;All&quot;,&quot;In Progress&quot;,&quot;Completed&quot;,&quot;On Hold&quot;,&quot;Cutting&quot;,&quot;Assembly&quot;,&quot;QC&quot;].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+        &lt;/select&gt;
+      &lt;/div&gt;
+      &lt;Card&gt;
+        &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+          &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+            &lt;thead&gt;
+              &lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;
+                {[&quot;Job ID&quot;,&quot;Client&quot;,&quot;Project&quot;,&quot;Stage&quot;,&quot;Assigned To&quot;,&quot;Start Date&quot;,&quot;Verified By&quot;,&quot;Status&quot;,&quot;Actions&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}
+              &lt;/tr&gt;
+            &lt;/thead&gt;
+            &lt;tbody&gt;
+              {rows.length===0
+                ? &lt;tr&gt;&lt;td colSpan={9} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No fabrication records.&lt;/td&gt;&lt;/tr&gt;
+                : rows.map((row,i)=&gt;{
+                    const ri = data.fabrication.indexOf(row);
+                    const verified = !!row.VerifiedBy;
+                    return (
+                      &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:verified?&quot;#f0fdf4&quot;:&quot;&quot;}}&gt;
+                        &lt;TD style={{fontWeight:600,color:&quot;#3b82f6&quot;}}&gt;{row.JobID}&lt;/TD&gt;
+                        &lt;TD&gt;{row.Client}&lt;/TD&gt;
+                        &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{row.Project}&lt;/TD&gt;
+                        &lt;TD&gt;&lt;Badge s={row.Stage}/&gt;&lt;/TD&gt;
+                        &lt;TD&gt;{row.AssignedTo}&lt;/TD&gt;
+                        &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{row.StartDate}&lt;/TD&gt;
+                        &lt;TD&gt;
+                          {verified
+                            ? &lt;span style={{color:&quot;#10b981&quot;,fontWeight:600,fontSize:12}}&gt;✅ {row.VerifiedBy}&lt;br/&gt;&lt;span style={{color:&quot;#9ca3af&quot;,fontWeight:400}}&gt;{row.VerifiedDate}&lt;/span&gt;&lt;/span&gt;
+                            : &lt;span style={{color:&quot;#9ca3af&quot;,fontSize:12}}&gt;Pending&lt;/span&gt;}
+                        &lt;/TD&gt;
+                        &lt;TD&gt;&lt;Badge s={row.Status}/&gt;&lt;/TD&gt;
+                        &lt;TD&gt;
+                          &lt;div style={{display:&quot;flex&quot;,gap:5,flexWrap:&quot;wrap&quot;}}&gt;
+                            &lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(ri)}&gt;Edit&lt;/Btn&gt;
+                            {!verified &amp;&amp; &lt;Btn small color=&quot;#10b981&quot; onClick={()=&gt;setVerifyIdx(ri)}&gt;✔ Verify&lt;/Btn&gt;}
+                          &lt;/div&gt;
+                        &lt;/TD&gt;
+                      &lt;/tr&gt;
+                    );
+                  })
+              }
+            &lt;/tbody&gt;
+          &lt;/table&gt;
+        &lt;/div&gt;
+      &lt;/Card&gt;
+
+      {modal &amp;&amp; (
+        &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1000,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,padding:&quot;1rem&quot;}}&gt;
+          &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:440,maxWidth:&quot;95vw&quot;,maxHeight:&quot;85vh&quot;,overflowY:&quot;auto&quot;}}&gt;
+            &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+              &lt;h3 style={{margin:0,fontSize:16,fontWeight:700}}&gt;{editIdx!==null?&quot;Edit&quot;:&quot;Add&quot;} Fabrication&lt;/h3&gt;
+              &lt;button onClick={()=&gt;setModal(null)} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:20,cursor:&quot;pointer&quot;}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+            {FCFG.fabrication.map(f=&gt;(
+              &lt;Inp key={f.k} label={f.l} type={f.t||&quot;text&quot;} value={form[f.k]||&quot;&quot;} onChange={v=&gt;setForm(p=&gt;({...p,[f.k]:v}))} options={f.o}/&gt;
+            ))}
+            &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;&lt;Btn onClick={saveForm}&gt;Save&lt;/Btn&gt;&lt;Btn color=&quot;#6b7280&quot; outline onClick={()=&gt;setModal(null)}&gt;Cancel&lt;/Btn&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      )}
+
+      {verifyIdx!==null &amp;&amp; (
+        &lt;VerifyModal
+          label={data.fabrication[verifyIdx]?.JobID+&quot; — &quot;+data.fabrication[verifyIdx]?.Client}
+          onConfirm={doVerify}
+          onClose={()=&gt;setVerifyIdx(null)}
+        /&gt;
+      )}
+    &lt;/div&gt;
+  );
+}
+
+// ── MASTER INVENTORY ──────────────────────────────────────────────────────────
+function MasterInventory({data,setData}) {
+  const [cats,setCats] = useState(INV_CATS);
+  const [activeCat,setActiveCat] = useState(&quot;All&quot;);
+  const [newCat,setNewCat] = useState(&quot;&quot;);
+  const [modal,setModal] = useState(false);
+  const [form,setForm] = useState({...EMPTY.inventory});
+  const [editIdx,setEditIdx] = useState(null);
+  const [search,setSearch] = useState(&quot;&quot;);
+
+  const addCat = () =&gt; { if(!newCat.trim()||cats.includes(newCat.trim())) return; setCats(p=&gt;[...p,newCat.trim()]); setNewCat(&quot;&quot;); };
+  const rows = data.inventory.filter(i=&gt;(activeCat===&quot;All&quot;||i.Category===activeCat)&amp;&amp;(!search||Object.values(i).join(&quot; &quot;).toLowerCase().includes(search.toLowerCase())));
+  const lowStock = data.inventory.filter(i=&gt;Number(i.Stock)&lt;Number(i.MinStock));
+  const openAdd = () =&gt; { setForm({...EMPTY.inventory,Category:activeCat===&quot;All&quot;?&quot;Glass&quot;:activeCat}); setEditIdx(null); setModal(true); };
+  const openEdit = item =&gt; { setForm({...item}); setEditIdx(data.inventory.findIndex(x=&gt;x.ItemCode===item.ItemCode)); setModal(true); };
+  const save = () =&gt; { setData(d=&gt;{const a=[...d.inventory];editIdx!==null?a[editIdx]={...form}:a.unshift({...form});return{...d,inventory:a};}); setModal(false); };
+
+  return (
+    &lt;div&gt;
+      &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+        &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;📦 Master Inventory&lt;/h2&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+          &lt;Btn onClick={openAdd}&gt;+ Add Item&lt;/Btn&gt;
+          &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV(TCOLS.inventory,data.inventory,&quot;inventory&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      {lowStock.length&gt;0 &amp;&amp; &lt;div style={{background:&quot;#fef2f2&quot;,border:&quot;1px solid #fecaca&quot;,borderRadius:8,padding:&quot;10px 14px&quot;,marginBottom:12,fontSize:13,color:&quot;#b91c1c&quot;}}&gt;⚠️ Low stock: {lowStock.map(i=&gt;i.ItemName).join(&quot;, &quot;)}&lt;/div&gt;}
+      &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;,alignItems:&quot;center&quot;}}&gt;
+        {[&quot;All&quot;,...cats].map(c=&gt;(
+          &lt;button key={c} onClick={()=&gt;setActiveCat(c)} style={{padding:&quot;5px 14px&quot;,borderRadius:20,border:`1px solid ${activeCat===c?&quot;#3b82f6&quot;:&quot;#e5e7eb&quot;}`,background:activeCat===c?&quot;#eff6ff&quot;:&quot;#fff&quot;,color:activeCat===c?&quot;#3b82f6&quot;:&quot;#374151&quot;,fontSize:12,cursor:&quot;pointer&quot;,fontWeight:activeCat===c?600:400}}&gt;{c}&lt;/button&gt;
+        ))}
+        &lt;div style={{display:&quot;flex&quot;,gap:4}}&gt;
+          &lt;input value={newCat} onChange={e=&gt;setNewCat(e.target.value)} placeholder=&quot;New category...&quot; style={{padding:&quot;5px 10px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:20,fontSize:12,width:130}}/&gt;
+          &lt;button onClick={addCat} style={{background:&quot;#10b981&quot;,color:&quot;#fff&quot;,border:&quot;none&quot;,borderRadius:20,padding:&quot;5px 12px&quot;,fontSize:12,cursor:&quot;pointer&quot;}}&gt;+ Add&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search items...&quot; style={{width:&quot;100%&quot;,padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,marginBottom:12,boxSizing:&quot;border-box&quot;}}/&gt;
+      &lt;Card&gt;
+        &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+          &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+            &lt;thead&gt;
+              &lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;
+                {[&quot;Code&quot;,&quot;Item Name&quot;,&quot;Category&quot;,&quot;Unit&quot;,&quot;Stock&quot;,&quot;Min Stock&quot;,&quot;Rate&quot;,&quot;Supplier&quot;,&quot;&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}
+              &lt;/tr&gt;
+            &lt;/thead&gt;
+            &lt;tbody&gt;
+              {rows.length===0
+                ? &lt;tr&gt;&lt;td colSpan={9} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No items found.&lt;/td&gt;&lt;/tr&gt;
+                : rows.map((item,i)=&gt;(
+                  &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:Number(item.Stock)&lt;Number(item.MinStock)?&quot;#fff5f5&quot;:&quot;&quot;}}&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;,fontSize:12}}&gt;{item.ItemCode}&lt;/TD&gt;
+                    &lt;TD style={{fontWeight:500}}&gt;{item.ItemName}&lt;/TD&gt;
+                    &lt;TD&gt;&lt;Badge s={item.Category}/&gt;&lt;/TD&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{item.Unit}&lt;/TD&gt;
+                    &lt;TD style={{fontWeight:600,color:Number(item.Stock)&lt;Number(item.MinStock)?&quot;#ef4444&quot;:&quot;#1e293b&quot;}}&gt;{item.Stock}{Number(item.Stock)&lt;Number(item.MinStock)&amp;&amp;&quot; ⚠️&quot;}&lt;/TD&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{item.MinStock}&lt;/TD&gt;
+                    &lt;TD&gt;₹{fmt(item.Rate)}&lt;/TD&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{item.Supplier}&lt;/TD&gt;
+                    &lt;TD&gt;&lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(item)}&gt;Edit&lt;/Btn&gt;&lt;/TD&gt;
+                  &lt;/tr&gt;
+                ))
+              }
+            &lt;/tbody&gt;
+          &lt;/table&gt;
+        &lt;/div&gt;
+      &lt;/Card&gt;
+      {modal &amp;&amp; (
+        &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1000,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,padding:&quot;1rem&quot;}}&gt;
+          &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:440,maxWidth:&quot;95vw&quot;,maxHeight:&quot;85vh&quot;,overflowY:&quot;auto&quot;}}&gt;
+            &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+              &lt;h3 style={{margin:0,fontSize:16,fontWeight:700}}&gt;{editIdx!==null?&quot;Edit&quot;:&quot;Add&quot;} Item&lt;/h3&gt;
+              &lt;button onClick={()=&gt;setModal(false)} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:20,cursor:&quot;pointer&quot;}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+            {FCFG.inventory.map(f=&gt;(
+              &lt;Inp key={f.k} label={f.l} type={f.t||&quot;text&quot;} value={form[f.k]||&quot;&quot;} onChange={v=&gt;setForm(p=&gt;({...p,[f.k]:v}))} options={f.o?[...f.o,...cats.filter(c=&gt;!f.o.includes(c))]:undefined}/&gt;
+            ))}
+            &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;&lt;Btn onClick={save}&gt;Save&lt;/Btn&gt;&lt;Btn color=&quot;#6b7280&quot; outline onClick={()=&gt;setModal(false)}&gt;Cancel&lt;/Btn&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/div&gt;
+  );
+}
+
+// ── SITE INVENTORY ────────────────────────────────────────────────────────────
+function SiteInventory({data,setData}) {
+  const [modal,setModal] = useState(false);
+  const [form,setForm] = useState({...EMPTY.siteInventory});
+  const [editIdx,setEditIdx] = useState(null);
+  const [pullJobID,setPullJobID] = useState(&quot;&quot;);
+  const [search,setSearch] = useState(&quot;&quot;);
+
+  const approved = data.quotations.filter(q=&gt;q.Status===&quot;Approved&quot;);
+  const rows = data.siteInventory.filter(r=&gt;!search||Object.values(r).join(&quot; &quot;).toLowerCase().includes(search.toLowerCase()));
+  const openAdd = () =&gt; { setForm({...EMPTY.siteInventory}); setEditIdx(null); setModal(true); };
+  const openEdit = (item,i) =&gt; { setForm({...item}); setEditIdx(i); setModal(true); };
+  const save = () =&gt; { setData(d=&gt;{const a=[...d.siteInventory];editIdx!==null?a[editIdx]={...form}:a.unshift({...form});return{...d,siteInventory:a};}); setModal(false); };
+  const pullFromQuote = () =&gt; {
+    const q = data.quotations.find(x=&gt;x.JobID===pullJobID&amp;&amp;x.Status===&quot;Approved&quot;);
+    if(!q||!q.items?.length){alert(&quot;No approved quote found.&quot;);return;}
+    const sid = &quot;SITE-&quot;+Date.now().toString().slice(-4);
+    const newItems = q.items.map(it=&gt;({SiteID:sid,JobID:q.JobID,Client:q.Client,ItemName:it.name||it.desc,Category:&quot;General&quot;,Qty:it.qty,Unit:it.unit,Rate:it.rate,Total:it.amt,Source:&quot;From Quote&quot;,Status:&quot;Allocated&quot;}));
+    setData(d=&gt;({...d,siteInventory:[...newItems,...d.siteInventory]}));
+    setPullJobID(&quot;&quot;); alert(`${newItems.length} items pulled from ${q.QuoteID}`);
+  };
+
+  return (
+    &lt;div&gt;
+      &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+        &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;🏗️📦 Site Inventory&lt;/h2&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+          &lt;Btn onClick={openAdd}&gt;+ Add Manually&lt;/Btn&gt;
+          &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV(TCOLS.siteInventory,data.siteInventory,&quot;site-inventory&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;Card style={{marginBottom:12}}&gt;
+        &lt;div style={{fontWeight:600,fontSize:14,marginBottom:8,color:&quot;#1e293b&quot;}}&gt;📥 Pull from Approved Quote&lt;/div&gt;
+        &lt;div style={{display:&quot;flex&quot;,gap:8,alignItems:&quot;center&quot;,flexWrap:&quot;wrap&quot;}}&gt;
+          &lt;div style={{flex:1}}&gt;
+            &lt;select value={pullJobID} onChange={e=&gt;setPullJobID(e.target.value)} style={{width:&quot;100%&quot;,padding:&quot;7px 10px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+              &lt;option value=&quot;&quot;&gt;-- Select approved quote --&lt;/option&gt;
+              {approved.map(q=&gt;&lt;option key={q.QuoteID} value={q.JobID}&gt;{q.QuoteID} — {q.Client} ({q.JobID})&lt;/option&gt;)}
+            &lt;/select&gt;
+          &lt;/div&gt;
+          &lt;Btn onClick={pullFromQuote} disabled={!pullJobID} color=&quot;#8b5cf6&quot;&gt;Pull Items →&lt;/Btn&gt;
+        &lt;/div&gt;
+      &lt;/Card&gt;
+      &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{width:&quot;100%&quot;,padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,marginBottom:12,boxSizing:&quot;border-box&quot;}}/&gt;
+      &lt;Card&gt;
+        &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+          &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+            &lt;thead&gt;
+              &lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;
+                {[&quot;Site ID&quot;,&quot;Job ID&quot;,&quot;Client&quot;,&quot;Item Name&quot;,&quot;Category&quot;,&quot;Qty&quot;,&quot;Unit&quot;,&quot;Total&quot;,&quot;Source&quot;,&quot;Status&quot;,&quot;&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}
+              &lt;/tr&gt;
+            &lt;/thead&gt;
+            &lt;tbody&gt;
+              {rows.length===0
+                ? &lt;tr&gt;&lt;td colSpan={11} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No site inventory. Add manually or pull from a quote.&lt;/td&gt;&lt;/tr&gt;
+                : rows.map((item,i)=&gt;(
+                  &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;,fontSize:12}}&gt;{item.SiteID}&lt;/TD&gt;
+                    &lt;TD style={{color:&quot;#3b82f6&quot;,fontWeight:500}}&gt;{item.JobID}&lt;/TD&gt;
+                    &lt;TD&gt;{item.Client}&lt;/TD&gt;
+                    &lt;TD style={{fontWeight:500}}&gt;{item.ItemName}&lt;/TD&gt;
+                    &lt;TD&gt;&lt;Badge s={item.Category}/&gt;&lt;/TD&gt;
+                    &lt;TD&gt;{item.Qty}&lt;/TD&gt;
+                    &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{item.Unit}&lt;/TD&gt;
+                    &lt;TD style={{fontWeight:600}}&gt;₹{fmt(item.Total)}&lt;/TD&gt;
+                    &lt;TD style={{fontSize:12,color:&quot;#6b7280&quot;}}&gt;{item.Source}&lt;/TD&gt;
+                    &lt;TD&gt;&lt;Badge s={item.Status}/&gt;&lt;/TD&gt;
+                    &lt;TD&gt;&lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(item,data.siteInventory.indexOf(item))}&gt;Edit&lt;/Btn&gt;&lt;/TD&gt;
+                  &lt;/tr&gt;
+                ))
+              }
+            &lt;/tbody&gt;
+          &lt;/table&gt;
+        &lt;/div&gt;
+      &lt;/Card&gt;
+      {modal &amp;&amp; (
+        &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1000,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,padding:&quot;1rem&quot;}}&gt;
+          &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:440,maxWidth:&quot;95vw&quot;,maxHeight:&quot;85vh&quot;,overflowY:&quot;auto&quot;}}&gt;
+            &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+              &lt;h3 style={{margin:0,fontSize:16,fontWeight:700}}&gt;{editIdx!==null?&quot;Edit&quot;:&quot;Add&quot;} Site Item&lt;/h3&gt;
+              &lt;button onClick={()=&gt;setModal(false)} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:20,cursor:&quot;pointer&quot;}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+            {FCFG.siteInventory.map(f=&gt;(
+              &lt;Inp key={f.k} label={f.l} type={f.t||&quot;text&quot;} value={form[f.k]||&quot;&quot;} onChange={v=&gt;setForm(p=&gt;({...p,[f.k]:v}))} options={f.o}/&gt;
+            ))}
+            &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;&lt;Btn onClick={save}&gt;Save&lt;/Btn&gt;&lt;Btn color=&quot;#6b7280&quot; outline onClick={()=&gt;setModal(false)}&gt;Cancel&lt;/Btn&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/div&gt;
+  );
+}
+
+// ── USER MGMT ─────────────────────────────────────────────────────────────────
+function UserMgmt({users,setUsers}) {
+  const [modal,setModal] = useState(false);
+  const [form,setForm] = useState({name:&quot;&quot;,username:&quot;&quot;,password:&quot;&quot;,role:&quot;Sales&quot;});
+  const [editId,setEditId] = useState(null);
+  const openAdd = () =&gt; { setForm({name:&quot;&quot;,username:&quot;&quot;,password:&quot;&quot;,role:&quot;Sales&quot;}); setEditId(null); setModal(true); };
+  const openEdit = u =&gt; { setForm({...u}); setEditId(u.id); setModal(true); };
+  const save = () =&gt; { editId?setUsers(p=&gt;p.map(u=&gt;u.id===editId?{...form,id:editId}:u)):setUsers(p=&gt;[...p,{...form,id:Date.now()}]); setModal(false); };
+  return (
+    &lt;div&gt;
+      &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1.25rem&quot;}}&gt;
+        &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;👥 User Management&lt;/h2&gt;
+        &lt;Btn onClick={openAdd}&gt;+ Add User&lt;/Btn&gt;
+      &lt;/div&gt;
+      &lt;Card&gt;
+        &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+          &lt;thead&gt;&lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;{[&quot;Name&quot;,&quot;Username&quot;,&quot;Role&quot;,&quot;Actions&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody&gt;
+            {users.map(u=&gt;(
+              &lt;tr key={u.id} style={{borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                &lt;TD style={{fontWeight:500}}&gt;{u.name}&lt;/TD&gt;
+                &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{u.username}&lt;/TD&gt;
+                &lt;TD&gt;&lt;Badge s={u.role}/&gt;&lt;/TD&gt;
+                &lt;TD&gt;
+                  &lt;div style={{display:&quot;flex&quot;,gap:6}}&gt;
+                    &lt;Btn small onClick={()=&gt;openEdit(u)}&gt;Edit&lt;/Btn&gt;
+                    &lt;Btn small color=&quot;#ef4444&quot; onClick={()=&gt;setUsers(p=&gt;p.filter(x=&gt;x.id!==u.id))}&gt;Delete&lt;/Btn&gt;
+                  &lt;/div&gt;
+                &lt;/TD&gt;
+              &lt;/tr&gt;
+            ))}
+          &lt;/tbody&gt;
+        &lt;/table&gt;
+      &lt;/Card&gt;
+      {modal &amp;&amp; (
+        &lt;div style={{position:&quot;fixed&quot;,inset:0,background:&quot;rgba(0,0,0,0.4)&quot;,zIndex:1000,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;}}&gt;
+          &lt;div style={{background:&quot;#fff&quot;,borderRadius:14,padding:&quot;1.5rem&quot;,width:380}}&gt;
+            &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1rem&quot;}}&gt;
+              &lt;h3 style={{margin:0,fontSize:16,fontWeight:700}}&gt;{editId?&quot;Edit&quot;:&quot;Add&quot;} User&lt;/h3&gt;
+              &lt;button onClick={()=&gt;setModal(false)} style={{background:&quot;none&quot;,border:&quot;none&quot;,fontSize:20,cursor:&quot;pointer&quot;}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+            {[{k:&quot;name&quot;,l:&quot;Full Name&quot;},{k:&quot;username&quot;,l:&quot;Username&quot;},{k:&quot;password&quot;,l:&quot;Password&quot;,t:&quot;password&quot;}].map(f=&gt;(
+              &lt;Inp key={f.k} label={f.l} type={f.t||&quot;text&quot;} value={form[f.k]||&quot;&quot;} onChange={v=&gt;setForm(p=&gt;({...p,[f.k]:v}))}/&gt;
+            ))}
+            &lt;Inp label=&quot;Role&quot; value={form.role} onChange={v=&gt;setForm(p=&gt;({...p,role:v}))} options={ROLES}/&gt;
+            &lt;div style={{display:&quot;flex&quot;,gap:8,marginTop:8}}&gt;&lt;Btn onClick={save}&gt;Save&lt;/Btn&gt;&lt;Btn color=&quot;#6b7280&quot; outline onClick={()=&gt;setModal(false)}&gt;Cancel&lt;/Btn&gt;&lt;/div&gt;
+          &lt;/div&gt;
+        &lt;/div&gt;
+      )}
+    &lt;/div&gt;
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────────
+export default function App() {
+  const [user,setUser] = useState(null);
+  const [users,setUsers] = useState(INIT_USERS);
+  const [tab,setTab] = useState(&quot;dashboard&quot;);
+  const [data,setData] = useState(INIT_DATA);
+  const [modal,setModal] = useState(null);
+  const [form,setForm] = useState({});
+  const [editIdx,setEditIdx] = useState(null);
+  const [quoteModal,setQuoteModal] = useState(null);
+  const [viewQuote,setViewQuote] = useState(null);
+  const [search,setSearch] = useState(&quot;&quot;);
+  const [sf,setSf] = useState(&quot;All&quot;);
+  const [sideOpen,setSideOpen] = useState(true);
+  const [showAlert,setShowAlert] = useState(true);
+
+  useEffect(()=&gt;{ if(user){setTab(&quot;dashboard&quot;);setSearch(&quot;&quot;);setSf(&quot;All&quot;);} },[user]);
+
+  if(!user) return &lt;Login users={users} onLogin={u=&gt;setUser(u)}/&gt;;
+
+  const allowedTabs = ALL_TABS.filter(t=&gt;ROLE_TABS[user.role]?.includes(t.id));
+  const openAdd = s =&gt; { setForm({...EMPTY[s]}); setEditIdx(null); setModal(s); };
+  const openEdit = (s,i) =&gt; { setForm({...data[s][i]}); setEditIdx(i); setModal(s); };
+  const saveForm = () =&gt; { setData(d=&gt;{const a=[...d[modal]];editIdx!==null?a[editIdx]={...form}:a.unshift({...form});return{...d,[modal]:a};}); setModal(null); };
+  const saveQuote = q =&gt; { setData(d=&gt;{const a=[...d.quotations];quoteModal?.idx!=null?a[quoteModal.idx]={...q}:a.unshift({...q});return{...d,quotations:a};}); setQuoteModal(null); };
+
+  const lowStock = data.inventory.filter(i=&gt;Number(i.Stock)&lt;Number(i.MinStock));
+  const followUps = data.enquiries.filter(e=&gt;e.Status===&quot;Follow Up&quot;);
+  const staleM = data.measurements.filter(m=&gt;m.Status!==&quot;Completed&quot;&amp;&amp;daysDiff(m.VisitDate)&gt;2);
+  const staleR = data.repairs.filter(r=&gt;r.Status!==&quot;Resolved&quot;&amp;&amp;daysDiff(r.Date)&gt;2);
+
+  const getRows = s =&gt; {
+    let rows = data[s]||[];
+    if(search) rows=rows.filter(r=&gt;Object.values(r).join(&quot; &quot;).toLowerCase().includes(search.toLowerCase()));
+    if(sf!==&quot;All&quot;) rows=rows.filter(r=&gt;r.Status===sf||r.Payment===sf||r.Stage===sf||r.Priority===sf);
+    return rows;
+  };
+
+  const wa = (phone,client,type,amount=&quot;&quot;) =&gt; {
+    const msg = type===&quot;enquiry&quot;?`Hello ${client}, thank you for your enquiry. We will get back to you shortly. — ${CO.name}`:`Hello ${client}, your quotation of ₹${amount} is ready. — ${CO.name}`;
+    window.open(`https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`,&quot;_blank&quot;);
+  };
+
+  const statCards = [
+    {l:&quot;Active Enquiries&quot;,v:data.enquiries.filter(e=&gt;e.Status!==&quot;Completed&quot;).length,c:&quot;#3b82f6&quot;},
+    {l:&quot;Follow Ups&quot;,v:followUps.length,c:&quot;#f59e0b&quot;},
+    {l:&quot;Pending Quotes&quot;,v:data.quotations.filter(q=&gt;q.Status===&quot;Sent&quot;||q.Status===&quot;Draft&quot;).length,c:&quot;#8b5cf6&quot;},
+    {l:&quot;In Fabrication&quot;,v:data.fabrication.filter(f=&gt;f.Status===&quot;In Progress&quot;).length,c:&quot;#f59e0b&quot;},
+    {l:&quot;Installations Due&quot;,v:data.installation.filter(i=&gt;i.Status===&quot;Scheduled&quot;).length,c:&quot;#10b981&quot;},
+    {l:&quot;Low Stock Items&quot;,v:lowStock.length,c:lowStock.length&gt;0?&quot;#ef4444&quot;:&quot;#10b981&quot;},
+    {l:&quot;Pending Payments&quot;,v:data.accounting.filter(a=&gt;a.Payment!==&quot;Paid&quot;).length,c:&quot;#f59e0b&quot;},
+    {l:&quot;Open Repairs&quot;,v:data.repairs.filter(r=&gt;r.Status!==&quot;Resolved&quot;).length,c:&quot;#ef4444&quot;},
+  ];
+
+  const specialTabs = [&quot;dashboard&quot;,&quot;users&quot;,&quot;inventory&quot;,&quot;siteInventory&quot;,&quot;fabrication&quot;,&quot;glassOrder&quot;,&quot;quotations&quot;,&quot;enquiries&quot;,&quot;measurements&quot;];
+
+  return (
+    &lt;div style={{display:&quot;flex&quot;,minHeight:&quot;100vh&quot;,fontFamily:&quot;system-ui,sans-serif&quot;,background:&quot;#f1f5f9&quot;}}&gt;
+      {/* Sidebar */}
+      &lt;div style={{width:sideOpen?215:54,background:&quot;#1e293b&quot;,transition:&quot;width 0.2s&quot;,display:&quot;flex&quot;,flexDirection:&quot;column&quot;,flexShrink:0,overflowX:&quot;hidden&quot;}}&gt;
+        &lt;div style={{padding:&quot;12px&quot;,display:&quot;flex&quot;,alignItems:&quot;center&quot;,gap:8,borderBottom:&quot;1px solid #334155&quot;,minHeight:52}}&gt;
+          &lt;button onClick={()=&gt;setSideOpen(o=&gt;!o)} style={{background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#94a3b8&quot;,cursor:&quot;pointer&quot;,fontSize:18,padding:0,flexShrink:0}}&gt;☰&lt;/button&gt;
+          {sideOpen &amp;&amp; &lt;span style={{color:&quot;#fff&quot;,fontWeight:700,fontSize:14,whiteSpace:&quot;nowrap&quot;}}&gt;FenestrationOS&lt;/span&gt;}
+        &lt;/div&gt;
+        {allowedTabs.map(t=&gt;(
+          &lt;button key={t.id} onClick={()=&gt;{setTab(t.id);setSearch(&quot;&quot;);setSf(&quot;All&quot;);}} style={{display:&quot;flex&quot;,alignItems:&quot;center&quot;,gap:10,padding:&quot;9px 14px&quot;,background:tab===t.id?&quot;#334155&quot;:&quot;none&quot;,border:&quot;none&quot;,color:tab===t.id?&quot;#fff&quot;:&quot;#94a3b8&quot;,cursor:&quot;pointer&quot;,fontSize:13,fontWeight:tab===t.id?600:400,textAlign:&quot;left&quot;,whiteSpace:&quot;nowrap&quot;}}&gt;
+            &lt;span style={{fontSize:15,flexShrink:0}}&gt;{t.icon}&lt;/span&gt;
+            {sideOpen &amp;&amp; t.label}
+            {t.id===&quot;enquiries&quot;&amp;&amp;followUps.length&gt;0 &amp;&amp; &lt;span style={{background:&quot;#f59e0b&quot;,color:&quot;#fff&quot;,borderRadius:20,fontSize:10,padding:&quot;1px 6px&quot;,marginLeft:&quot;auto&quot;}}&gt;{followUps.length}&lt;/span&gt;}
+          &lt;/button&gt;
+        ))}
+        &lt;div style={{marginTop:&quot;auto&quot;,borderTop:&quot;1px solid #334155&quot;,padding:&quot;10px 12px&quot;,display:&quot;flex&quot;,alignItems:&quot;center&quot;,gap:8}}&gt;
+          &lt;div style={{width:30,height:30,borderRadius:&quot;50%&quot;,background:&quot;#3b82f6&quot;,display:&quot;flex&quot;,alignItems:&quot;center&quot;,justifyContent:&quot;center&quot;,color:&quot;#fff&quot;,fontWeight:700,fontSize:13,flexShrink:0}}&gt;{user.name[0]}&lt;/div&gt;
+          {sideOpen &amp;&amp; (
+            &lt;div style={{display:&quot;flex&quot;,alignItems:&quot;center&quot;,gap:8,flex:1,minWidth:0}}&gt;
+              &lt;div style={{minWidth:0}}&gt;
+                &lt;div style={{color:&quot;#fff&quot;,fontSize:12,fontWeight:600,whiteSpace:&quot;nowrap&quot;,overflow:&quot;hidden&quot;,textOverflow:&quot;ellipsis&quot;}}&gt;{user.name}&lt;/div&gt;
+                &lt;div style={{color:&quot;#94a3b8&quot;,fontSize:11}}&gt;{user.role}&lt;/div&gt;
+              &lt;/div&gt;
+              &lt;button onClick={()=&gt;setUser(null)} style={{marginLeft:&quot;auto&quot;,background:&quot;none&quot;,border:&quot;none&quot;,color:&quot;#94a3b8&quot;,cursor:&quot;pointer&quot;,fontSize:11,flexShrink:0}}&gt;Exit&lt;/button&gt;
+            &lt;/div&gt;
+          )}
+        &lt;/div&gt;
+      &lt;/div&gt;
+
+      {/* Main */}
+      &lt;div style={{flex:1,overflow:&quot;auto&quot;}}&gt;
+        &lt;div style={{padding:&quot;1.25rem 1.5rem&quot;}}&gt;
+
+          {/* Alert */}
+          {showAlert &amp;&amp; (staleM.length&gt;0||staleR.length&gt;0) &amp;&amp; (
+            &lt;div style={{background:&quot;#fef3c7&quot;,border:&quot;1px solid #fcd34d&quot;,borderRadius:10,padding:&quot;10px 14px&quot;,marginBottom:14,display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;flex-start&quot;,gap:8}}&gt;
+              &lt;div style={{fontSize:13,color:&quot;#92400e&quot;}}&gt;
+                &lt;b&gt;⏰ Overdue (2+ days): &lt;/b&gt;
+                {staleM.length&gt;0 &amp;&amp; &lt;span style={{marginLeft:6}}&gt;📐 {staleM.length} measurement(s) — {staleM.map(m=&gt;m.JobID).join(&quot;, &quot;)}&lt;/span&gt;}
+                {staleR.length&gt;0 &amp;&amp; &lt;span style={{marginLeft:6}}&gt;🔨 {staleR.length} repair(s) — {staleR.map(r=&gt;r.RepairID).join(&quot;, &quot;)}&lt;/span&gt;}
+              &lt;/div&gt;
+              &lt;button onClick={()=&gt;setShowAlert(false)} style={{background:&quot;none&quot;,border:&quot;none&quot;,cursor:&quot;pointer&quot;,color:&quot;#92400e&quot;,fontSize:16,flexShrink:0}}&gt;✕&lt;/button&gt;
+            &lt;/div&gt;
+          )}
+
+          {/* DASHBOARD */}
+          {tab===&quot;dashboard&quot; &amp;&amp; (
+            &lt;div&gt;
+              &lt;h2 style={{margin:&quot;0 0 1.25rem&quot;,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;📊 Dashboard — {user.role} View&lt;/h2&gt;
+              &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;repeat(auto-fit,minmax(145px,1fr))&quot;,gap:12,marginBottom:&quot;1.25rem&quot;}}&gt;
+                {statCards.map(s=&gt;(
+                  &lt;div key={s.l} style={{background:&quot;#fff&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:12,padding:&quot;1rem&quot;,borderLeft:`4px solid ${s.c}`}}&gt;
+                    &lt;div style={{fontSize:11,color:&quot;#6b7280&quot;,marginBottom:4}}&gt;{s.l}&lt;/div&gt;
+                    &lt;div style={{fontSize:26,fontWeight:700,color:s.c}}&gt;{s.v}&lt;/div&gt;
+                  &lt;/div&gt;
+                ))}
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:14,marginBottom:14}}&gt;
+                &lt;Card&gt;
+                  &lt;div style={{fontWeight:600,marginBottom:10,color:&quot;#f59e0b&quot;}}&gt;📞 Follow Ups ({followUps.length})&lt;/div&gt;
+                  {followUps.length===0
+                    ? &lt;div style={{color:&quot;#9ca3af&quot;,fontSize:13}}&gt;No follow ups pending.&lt;/div&gt;
+                    : followUps.map(e=&gt;(
+                      &lt;div key={e.ID} style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,padding:&quot;6px 0&quot;,borderBottom:&quot;1px solid #f3f4f6&quot;,fontSize:13}}&gt;
+                        &lt;div&gt;&lt;b&gt;{e.Client}&lt;/b&gt;&lt;div style={{fontSize:11,color:&quot;#6b7280&quot;}}&gt;{e.Project} · {e.Phone} · To: {e.EnquiryTo}&lt;/div&gt;&lt;/div&gt;
+                        &lt;button onClick={()=&gt;wa(e.Phone,e.Client,&quot;enquiry&quot;)} style={{background:&quot;#25d366&quot;,color:&quot;#fff&quot;,border:&quot;none&quot;,borderRadius:6,padding:&quot;4px 10px&quot;,fontSize:11,cursor:&quot;pointer&quot;}}&gt;💬 WA&lt;/button&gt;
+                      &lt;/div&gt;
+                    ))
+                  }
+                &lt;/Card&gt;
+                &lt;Card&gt;
+                  &lt;div style={{fontWeight:600,marginBottom:10,color:&quot;#1e293b&quot;}}&gt;💰 Payment Overview&lt;/div&gt;
+                  {data.accounting.slice(0,5).map(a=&gt;(
+                    &lt;div key={a.InvoiceID} style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,padding:&quot;5px 0&quot;,borderBottom:&quot;1px solid #f3f4f6&quot;,fontSize:13}}&gt;
+                      &lt;div&gt;&lt;b&gt;{a.Client}&lt;/b&gt;&lt;span style={{color:&quot;#9ca3af&quot;}}&gt; — ₹{fmt(a.Amount)}&lt;/span&gt;&lt;/div&gt;
+                      &lt;Badge s={a.Payment}/&gt;
+                    &lt;/div&gt;
+                  ))}
+                &lt;/Card&gt;
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;grid&quot;,gridTemplateColumns:&quot;1fr 1fr&quot;,gap:14}}&gt;
+                &lt;Card&gt;
+                  &lt;div style={{fontWeight:600,marginBottom:10,color:&quot;#1e293b&quot;}}&gt;📋 Recent Enquiries&lt;/div&gt;
+                  {data.enquiries.slice(0,5).map(e=&gt;(
+                    &lt;div key={e.ID} style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,padding:&quot;5px 0&quot;,borderBottom:&quot;1px solid #f3f4f6&quot;,fontSize:13}}&gt;
+                      &lt;div&gt;&lt;b&gt;{e.Client}&lt;/b&gt;&lt;div style={{fontSize:11,color:&quot;#6b7280&quot;}}&gt;{e.Project} · To: {e.EnquiryTo}&lt;/div&gt;&lt;/div&gt;
+                      &lt;Badge s={e.Status}/&gt;
+                    &lt;/div&gt;
+                  ))}
+                &lt;/Card&gt;
+                {lowStock.length&gt;0 &amp;&amp; (
+                  &lt;Card style={{borderLeft:&quot;4px solid #ef4444&quot;}}&gt;
+                    &lt;div style={{fontWeight:600,color:&quot;#ef4444&quot;,marginBottom:8}}&gt;⚠️ Low Stock&lt;/div&gt;
+                    {lowStock.map(i=&gt;(
+                      &lt;div key={i.ItemCode} style={{fontSize:13,padding:&quot;4px 0&quot;,borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                        &lt;b&gt;{i.ItemName}&lt;/b&gt; — &lt;span style={{color:&quot;#ef4444&quot;}}&gt;{i.Stock} {i.Unit}&lt;/span&gt; (Min: {i.MinStock})
+                      &lt;/div&gt;
+                    ))}
+                  &lt;/Card&gt;
+                )}
+              &lt;/div&gt;
+            &lt;/div&gt;
+          )}
+
+          {tab===&quot;users&quot; &amp;&amp; &lt;UserMgmt users={users} setUsers={setUsers}/&gt;}
+          {tab===&quot;inventory&quot; &amp;&amp; &lt;MasterInventory data={data} setData={setData}/&gt;}
+          {tab===&quot;siteInventory&quot; &amp;&amp; &lt;SiteInventory data={data} setData={setData}/&gt;}
+          {tab===&quot;fabrication&quot; &amp;&amp; &lt;FabricationModule data={data} setData={setData}/&gt;}
+          {tab===&quot;glassOrder&quot; &amp;&amp; &lt;GlassOrderModule data={data} setData={setData}/&gt;}
+
+          {/* QUOTATIONS */}
+          {tab===&quot;quotations&quot; &amp;&amp; (
+            &lt;div&gt;
+              &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1.25rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+                &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;💰 Quotations&lt;/h2&gt;
+                &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+                  &lt;Btn onClick={()=&gt;setQuoteModal({idx:null})}&gt;+ New Quote&lt;/Btn&gt;
+                  &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV([&quot;QuoteID&quot;,&quot;JobID&quot;,&quot;Client&quot;,&quot;Amount&quot;,&quot;QuoteMadeBy&quot;,&quot;Date&quot;,&quot;Status&quot;],data.quotations,&quot;quotations&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+                &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+                &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+                  {[&quot;All&quot;,&quot;Draft&quot;,&quot;Sent&quot;,&quot;Approved&quot;,&quot;Rejected&quot;].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+                &lt;/select&gt;
+              &lt;/div&gt;
+              &lt;Card&gt;
+                &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+                  &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+                    &lt;thead&gt;&lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;{[&quot;Quote ID&quot;,&quot;Job ID&quot;,&quot;Client&quot;,&quot;Amount&quot;,&quot;Made By&quot;,&quot;Date&quot;,&quot;Status&quot;,&quot;Actions&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}&lt;/tr&gt;&lt;/thead&gt;
+                    &lt;tbody&gt;
+                      {getRows(&quot;quotations&quot;).length===0
+                        ? &lt;tr&gt;&lt;td colSpan={8} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No quotations yet.&lt;/td&gt;&lt;/tr&gt;
+                        : getRows(&quot;quotations&quot;).map((q,i)=&gt;(
+                          &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;}}&gt;
+                            &lt;TD style={{fontWeight:600}}&gt;{q.QuoteID}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{q.JobID}&lt;/TD&gt;
+                            &lt;TD&gt;{q.Client}&lt;/TD&gt;
+                            &lt;TD style={{fontWeight:600}}&gt;₹{fmt(q.Amount)}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{q.QuoteMadeBy}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{q.Date}&lt;/TD&gt;
+                            &lt;TD&gt;&lt;Badge s={q.Status}/&gt;&lt;/TD&gt;
+                            &lt;TD&gt;
+                              &lt;div style={{display:&quot;flex&quot;,gap:5,flexWrap:&quot;wrap&quot;}}&gt;
+                                &lt;Btn small onClick={()=&gt;setViewQuote(q)}&gt;👁&lt;/Btn&gt;
+                                &lt;Btn small color=&quot;#8b5cf6&quot; onClick={()=&gt;setQuoteModal({idx:data.quotations.indexOf(q),quote:q})}&gt;✏️&lt;/Btn&gt;
+                                &lt;Btn small color=&quot;#25d366&quot; onClick={()=&gt;wa(q.Phone||&quot;&quot;,q.Client,&quot;quote&quot;,q.Amount)}&gt;💬 WA&lt;/Btn&gt;
+                              &lt;/div&gt;
+                            &lt;/TD&gt;
+                          &lt;/tr&gt;
+                        ))
+                      }
+                    &lt;/tbody&gt;
+                  &lt;/table&gt;
+                &lt;/div&gt;
+              &lt;/Card&gt;
+            &lt;/div&gt;
+          )}
+
+          {/* ENQUIRIES */}
+          {tab===&quot;enquiries&quot; &amp;&amp; (
+            &lt;div&gt;
+              &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1.25rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+                &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;📋 Enquiries&lt;/h2&gt;
+                &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+                  &lt;Btn onClick={()=&gt;openAdd(&quot;enquiries&quot;)}&gt;+ Add New&lt;/Btn&gt;
+                  &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV(TCOLS.enquiries,data.enquiries,&quot;enquiries&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+                &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+                &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+                  {[&quot;All&quot;,&quot;New&quot;,&quot;In Progress&quot;,&quot;Follow Up&quot;,&quot;Completed&quot;].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+                &lt;/select&gt;
+              &lt;/div&gt;
+              &lt;Card&gt;
+                &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+                  &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+                    &lt;thead&gt;&lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;{[&quot;ID&quot;,&quot;Client&quot;,&quot;Phone&quot;,&quot;Project&quot;,&quot;Location&quot;,&quot;Enquiry To&quot;,&quot;Addressed By&quot;,&quot;Status&quot;,&quot;Date&quot;,&quot;&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}&lt;/tr&gt;&lt;/thead&gt;
+                    &lt;tbody&gt;
+                      {getRows(&quot;enquiries&quot;).length===0
+                        ? &lt;tr&gt;&lt;td colSpan={10} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No enquiries.&lt;/td&gt;&lt;/tr&gt;
+                        : getRows(&quot;enquiries&quot;).map((e,i)=&gt;(
+                          &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:e.Status===&quot;Follow Up&quot;?&quot;#fffbeb&quot;:&quot;&quot;}}&gt;
+                            &lt;TD style={{fontWeight:600,color:&quot;#3b82f6&quot;}}&gt;{e.ID}&lt;/TD&gt;
+                            &lt;TD style={{fontWeight:500}}&gt;{e.Client}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{e.Phone}&lt;/TD&gt;
+                            &lt;TD&gt;{e.Project}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{e.Location}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#3b82f6&quot;}}&gt;{e.EnquiryTo}&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{e.AddressedBy}&lt;/TD&gt;
+                            &lt;TD&gt;&lt;Badge s={e.Status}/&gt;&lt;/TD&gt;
+                            &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{e.Date}&lt;/TD&gt;
+                            &lt;TD&gt;
+                              &lt;div style={{display:&quot;flex&quot;,gap:5}}&gt;
+                                &lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(&quot;enquiries&quot;,data.enquiries.indexOf(e))}&gt;Edit&lt;/Btn&gt;
+                                &lt;Btn small color=&quot;#25d366&quot; onClick={()=&gt;wa(e.Phone,e.Client,&quot;enquiry&quot;)}&gt;💬&lt;/Btn&gt;
+                              &lt;/div&gt;
+                            &lt;/TD&gt;
+                          &lt;/tr&gt;
+                        ))
+                      }
+                    &lt;/tbody&gt;
+                  &lt;/table&gt;
+                &lt;/div&gt;
+              &lt;/Card&gt;
+            &lt;/div&gt;
+          )}
+
+          {/* MEASUREMENTS */}
+          {tab===&quot;measurements&quot; &amp;&amp; (
+            &lt;div&gt;
+              &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1.25rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+                &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;📐 Measurements&lt;/h2&gt;
+                &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+                  &lt;Btn onClick={()=&gt;openAdd(&quot;measurements&quot;)}&gt;+ Add New&lt;/Btn&gt;
+                  &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV(TCOLS.measurements,data.measurements,&quot;measurements&quot;)}&gt;⬇️ CSV&lt;/Btn&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+                &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+                &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+                  {[&quot;All&quot;,&quot;Scheduled&quot;,&quot;In Progress&quot;,&quot;Completed&quot;,&quot;Urgent&quot;,&quot;Normal&quot;].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+                &lt;/select&gt;
+              &lt;/div&gt;
+              &lt;Card&gt;
+                &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+                  &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+                    &lt;thead&gt;&lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;{[&quot;Job ID&quot;,&quot;Surveyor&quot;,&quot;Visit Date&quot;,&quot;Area&quot;,&quot;Material Spec&quot;,&quot;Site Stage&quot;,&quot;Priority&quot;,&quot;Status&quot;,&quot;Days&quot;,&quot;&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}&lt;/tr&gt;&lt;/thead&gt;
+                    &lt;tbody&gt;
+                      {getRows(&quot;measurements&quot;).length===0
+                        ? &lt;tr&gt;&lt;td colSpan={10} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No measurements.&lt;/td&gt;&lt;/tr&gt;
+                        : getRows(&quot;measurements&quot;).map((m,i)=&gt;{
+                            const days = daysDiff(m.VisitDate);
+                            const stale = m.Status!==&quot;Completed&quot;&amp;&amp;days&gt;2;
+                            return (
+                              &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:m.Priority===&quot;Urgent&quot;?&quot;#fff5f5&quot;:stale?&quot;#fffbeb&quot;:&quot;&quot;}}&gt;
+                                &lt;TD style={{fontWeight:600,color:&quot;#3b82f6&quot;}}&gt;{m.JobID}&lt;/TD&gt;
+                                &lt;TD&gt;{m.SurveyorName}&lt;/TD&gt;
+                                &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{m.VisitDate}&lt;/TD&gt;
+                                &lt;TD&gt;{m.Area}&lt;/TD&gt;
+                                &lt;TD style={{color:&quot;#6b7280&quot;}}&gt;{m.MaterialSpec}&lt;/TD&gt;
+                                &lt;TD&gt;&lt;span style={{background:&quot;#f0f9ff&quot;,color:&quot;#0369a1&quot;,borderRadius:6,padding:&quot;2px 8px&quot;,fontSize:12}}&gt;{m.SiteStage}&lt;/span&gt;&lt;/TD&gt;
+                                &lt;TD&gt;&lt;Badge s={m.Priority}/&gt;&lt;/TD&gt;
+                                &lt;TD&gt;&lt;Badge s={m.Status}/&gt;&lt;/TD&gt;
+                                &lt;TD style={{color:stale?&quot;#ef4444&quot;:&quot;#6b7280&quot;,fontWeight:stale?700:400}}&gt;{days}d{stale?&quot; ⚠️&quot;:&quot;&quot;}&lt;/TD&gt;
+                                &lt;TD&gt;&lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(&quot;measurements&quot;,data.measurements.indexOf(m))}&gt;Edit&lt;/Btn&gt;&lt;/TD&gt;
+                              &lt;/tr&gt;
+                            );
+                          })
+                      }
+                    &lt;/tbody&gt;
+                  &lt;/table&gt;
+                &lt;/div&gt;
+              &lt;/Card&gt;
+            &lt;/div&gt;
+          )}
+
+          {/* GENERIC TABS */}
+          {GENERIC_TABS.includes(tab) &amp;&amp; (
+            &lt;div&gt;
+              &lt;div style={{display:&quot;flex&quot;,justifyContent:&quot;space-between&quot;,alignItems:&quot;center&quot;,marginBottom:&quot;1.25rem&quot;,flexWrap:&quot;wrap&quot;,gap:8}}&gt;
+                &lt;h2 style={{margin:0,fontWeight:700,color:&quot;#1e293b&quot;}}&gt;{ALL_TABS.find(t2=&gt;t2.id===tab)?.icon} {ALL_TABS.find(t2=&gt;t2.id===tab)?.label}&lt;/h2&gt;
+                &lt;div style={{display:&quot;flex&quot;,gap:8}}&gt;
+                  &lt;Btn onClick={()=&gt;openAdd(tab)}&gt;+ Add New&lt;/Btn&gt;
+                  &lt;Btn color=&quot;#10b981&quot; outline onClick={()=&gt;exportCSV(TCOLS[tab],data[tab],tab)}&gt;⬇️ CSV&lt;/Btn&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+              &lt;div style={{display:&quot;flex&quot;,gap:8,marginBottom:12,flexWrap:&quot;wrap&quot;}}&gt;
+                &lt;input value={search} onChange={e=&gt;setSearch(e.target.value)} placeholder=&quot;🔍 Search...&quot; style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,flex:1,minWidth:160}}/&gt;
+                &lt;select value={sf} onChange={e=&gt;setSf(e.target.value)} style={{padding:&quot;7px 12px&quot;,border:&quot;1px solid #e5e7eb&quot;,borderRadius:8,fontSize:13,background:&quot;#fff&quot;}}&gt;
+                  &lt;option&gt;All&lt;/option&gt;
+                  {[...new Set((data[tab]||[]).map(r=&gt;r.Status||r.Payment||r.Stage).filter(Boolean))].map(s=&gt;&lt;option key={s}&gt;{s}&lt;/option&gt;)}
+                &lt;/select&gt;
+              &lt;/div&gt;
+              &lt;Card&gt;
+                &lt;div style={{overflowX:&quot;auto&quot;}}&gt;
+                  &lt;table style={{width:&quot;100%&quot;,borderCollapse:&quot;collapse&quot;,fontSize:13}}&gt;
+                    &lt;thead&gt;&lt;tr style={{background:&quot;#f9fafb&quot;}}&gt;{[...TCOLS[tab],&quot;&quot;].map(h=&gt;&lt;TH key={h}&gt;{h}&lt;/TH&gt;)}&lt;/tr&gt;&lt;/thead&gt;
+                    &lt;tbody&gt;
+                      {getRows(tab).length===0
+                        ? &lt;tr&gt;&lt;td colSpan={TCOLS[tab].length+1} style={{textAlign:&quot;center&quot;,padding:&quot;2rem&quot;,color:&quot;#9ca3af&quot;}}&gt;No records. Add one above.&lt;/td&gt;&lt;/tr&gt;
+                        : getRows(tab).map((row,i)=&gt;{
+                            const isStale = tab===&quot;repairs&quot;&amp;&amp;daysDiff(row.Date)&gt;2&amp;&amp;row.Status!==&quot;Resolved&quot;;
+                            return (
+                              &lt;tr key={i} style={{borderBottom:&quot;1px solid #f3f4f6&quot;,background:isStale?&quot;#fffbeb&quot;:&quot;&quot;}}&gt;
+                                {TCOLS[tab].map(c=&gt;(
+                                  &lt;TD key={c}&gt;
+                                    {c===&quot;Status&quot;||c===&quot;Payment&quot;||c===&quot;Stage&quot; ? &lt;Badge s={row[c]}/&gt;
+                                    : c===&quot;Amount&quot;||c===&quot;Paid&quot;||c===&quot;Balance&quot; ? &quot;₹&quot;+fmt(row[c])
+                                    : row[c]}
+                                  &lt;/TD&gt;
+                                ))}
+                                &lt;TD&gt;
+                                  &lt;div style={{display:&quot;flex&quot;,gap:5}}&gt;
+                                    &lt;Btn small color=&quot;#6b7280&quot; onClick={()=&gt;openEdit(tab,data[tab].indexOf(row))}&gt;Edit&lt;/Btn&gt;
+                                    {tab===&quot;repairs&quot; &amp;&amp; &lt;Btn small color=&quot;#25d366&quot; onClick={()=&gt;wa(row.Phone||&quot;&quot;,row.Client,&quot;repair&quot;)}&gt;💬&lt;/Btn&gt;}
+                                  &lt;/div&gt;
+                                &lt;/TD&gt;
+                              &lt;/tr&gt;
+                            );
+                          })
+                      }
+                    &lt;/tbody&gt;
+                  &lt;/table&gt;
+                &lt;/div&gt;
+              &lt;/Card&gt;
+            &lt;/div&gt;
+          )}
+        &lt;/div&gt;
+      &lt;/div&gt;
+
+      {modal &amp;&amp; !specialTabs.includes(modal) &amp;&amp; (
+        &lt;GenericModal section={modal} editIdx={editIdx} form={form} setForm={setForm} onSave={saveForm} onClose={()=&gt;setModal(null)}/&gt;
+      )}
+      {quoteModal &amp;&amp; &lt;QuoteBuilder quote={quoteModal.quote} onSave={saveQuote} onClose={()=&gt;setQuoteModal(null)} currentUser={user}/&gt;}
+      {viewQuote &amp;&amp; &lt;QuoteViewer quote={viewQuote} onClose={()=&gt;setViewQuote(null)}/&gt;}
+    &lt;/div&gt;
+  );
+}</pre>
+</body>
+</html>
